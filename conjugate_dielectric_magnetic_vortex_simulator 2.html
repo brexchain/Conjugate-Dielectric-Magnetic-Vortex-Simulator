@@ -1,0 +1,2498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Conjugate Dielectric-Magnetic Vortex & Dual Ring Magnet Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #02050b;
+            font-family: 'Inter', sans-serif;
+            color: #e2e8f0;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+            touch-action: none;
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 5px;
+            background: rgba(56, 189, 248, 0.22);
+            border-radius: 999px;
+            outline: none;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #38bdf8;
+            border: 2px solid #090d16;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.85);
+            transition: transform 0.12s ease, background-color 0.12s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+            background: #7dd3fc;
+        }
+        input[type="range"].amber-slider {
+            background: rgba(251, 191, 36, 0.22);
+        }
+        input[type="range"].amber-slider::-webkit-slider-thumb {
+            background: #fbbf24;
+            box-shadow: 0 0 10px rgba(251, 191, 36, 0.85);
+        }
+        .panel-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .panel-scroll::-webkit-scrollbar-track {
+            background: rgba(10, 16, 28, 0.45);
+        }
+        .panel-scroll::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.35);
+            border-radius: 999px;
+        }
+        .panel-scroll::-webkit-scrollbar-thumb:hover {
+            background: rgba(56, 189, 248, 0.65);
+        }
+        .glass-panel {
+            background: rgba(6, 11, 22, 0.84);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+        .pill-active {
+            background: rgba(56, 189, 248, 0.24);
+            color: #e0f2fe;
+            border-color: rgba(56, 189, 248, 0.75);
+            box-shadow: 0 0 14px rgba(56, 189, 248, 0.28);
+        }
+        @keyframes pulseGlow {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.72; }
+        }
+        .alert-pulse {
+            animation: pulseGlow 1.3s ease-in-out infinite;
+        }
+        .world-callout {
+            position: absolute;
+            transform: translate(-50%, -100%);
+            pointer-events: none;
+            transition: opacity 0.18s ease;
+            will-change: transform, left, top;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Fullscreen 3D Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- 3D Projected World Callouts Layer (Intersection / Null / Collision / Shear / Bridge Indicators) -->
+    <div id="world-callouts-layer" class="fixed inset-0 z-10 pointer-events-none overflow-hidden"></div>
+
+    <!-- Top-Left Physics Telemetry & Live Snap/Repel/Torque Warning Banner -->
+    <div class="fixed top-3 left-3 sm:top-4 sm:left-4 z-20 pointer-events-none max-w-[calc(100vw-6.5rem)] sm:max-w-xl space-y-2">
+        <!-- Main Telemetry Card -->
+        <div class="glass-panel rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 pointer-events-auto">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_10px_#38bdf8]"></span>
+                    <h1 class="text-xs sm:text-sm font-bold tracking-wider uppercase text-slate-100">
+                        Conjugate Vortex &amp; Dual Magnet Lab
+                    </h1>
+                </div>
+                <div class="flex items-center gap-1.5 text-[10px] mono">
+                    <span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/40">N = BLUE</span>
+                    <span class="px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-400/40">S = RED</span>
+                </div>
+            </div>
+
+            <!-- Magnetic Force, Torque & Energy Telemetry -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2 pt-2 border-t border-slate-800/90 text-[10px] mono">
+                <div>
+                    <span class="text-slate-500 block">NET FORCE (F_z / F_r)</span>
+                    <span id="hud-force" class="text-sky-300 font-semibold">+0.00 N (Neutral)</span>
+                </div>
+                <div>
+                    <span class="text-slate-500 block">ALIGN TORQUE (τ)</span>
+                    <span id="hud-torque" class="text-amber-300 font-semibold">0.00 N·m</span>
+                </div>
+                <div>
+                    <span class="text-slate-500 block">INTERACTION U</span>
+                    <span id="hud-energy" class="text-purple-300 font-semibold">-0.00 J</span>
+                </div>
+                <div>
+                    <span class="text-slate-500 block">NULL / SHEAR ZONES</span>
+                    <span id="hud-null-radius" class="text-emerald-300 font-semibold">r₀ 4.45 · 3 Zones</span>
+                </div>
+            </div>
+
+            <!-- Celestial Ephemeris Sub-bar -->
+            <div class="grid grid-cols-3 gap-2 mt-2 pt-1.5 border-t border-slate-800/70 text-[10px] mono text-slate-400">
+                <div>
+                    DATE: <span id="hud-date" class="text-slate-200">Dec 11, 2026</span>
+                </div>
+                <div>
+                    SUN: <span id="hud-solar" class="text-amber-300">-23.0° / +6.4m</span>
+                </div>
+                <div>
+                    MOON: <span id="hud-lunar" class="text-sky-300">Waxing 8%</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Live Magnetic Snap / Repel / Torque Warning Banner -->
+        <div id="snap-warning-banner"
+            class="glass-panel rounded-xl px-3.5 py-2 pointer-events-auto border-l-4 border-emerald-400 transition-all duration-300 flex items-start gap-2.5">
+            <span id="snap-warning-icon" class="text-base leading-none mt-0.5">⚖️</span>
+            <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                    <span id="snap-warning-title" class="text-[11px] font-bold tracking-wide uppercase text-emerald-300">
+                        EQUILIBRIUM / NULL INVERSION ACTIVE
+                    </span>
+                    <span id="snap-warning-badge" class="text-[9px] mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/40">
+                        STABLE
+                    </span>
+                </div>
+                <p id="snap-warning-desc" class="text-[11px] text-slate-300 leading-snug mt-0.5">
+                    Opposing fluxes balance at the emerald Equator Null Ring. Flip polarity or move magnets to trigger snap/repulsion.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toggle Button for Control Panel -->
+    <button id="toggle-panel-btn"
+        class="fixed top-3 right-3 sm:top-4 sm:right-4 z-30 glass-panel hover:bg-slate-800/90 active:scale-95 transition-all rounded-xl px-3 py-2.5 flex items-center gap-2 text-xs font-semibold text-sky-200 border border-sky-400/35 shadow-lg cursor-pointer"
+        title="Toggle Magnet & Vortex Controls">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
+            <line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line>
+            <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line>
+            <line x1="17" y1="16" x2="23" y2="16"></line>
+        </svg>
+        <span id="toggle-panel-label">Controls</span>
+    </button>
+
+    <!-- Collapsible Glassmorphic Controls Sidebar -->
+    <aside id="control-panel"
+        class="fixed top-16 right-3 sm:right-4 bottom-3 sm:bottom-4 w-[calc(100vw-1.5rem)] sm:w-80 md:w-[370px] z-20 glass-panel rounded-2xl flex flex-col overflow-hidden transition-all duration-300 ease-out">
+
+        <!-- Camera Presets Bar -->
+        <div class="p-3 border-b border-slate-800/90 bg-slate-950/60">
+            <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Camera &amp; Inspection Views</span>
+                <span class="text-[10px] mono text-sky-400">Drag Orbit · Scroll Zoom</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+                <button data-cam="overview" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-sky-500/20 text-sky-200 border border-sky-400/40 hover:bg-sky-500/30 transition cursor-pointer text-left truncate">
+                    ✦ Full Toroid Overview
+                </button>
+                <button data-cam="equator" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800/70 text-slate-300 border border-slate-700/60 hover:bg-slate-700/70 transition cursor-pointer text-left truncate">
+                    ⚡ Equator Null Ring
+                </button>
+                <button data-cam="innerMagnet" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800/70 text-slate-300 border border-slate-700/60 hover:bg-slate-700/70 transition cursor-pointer text-left truncate">
+                    🧲 Inner Ring Magnet
+                </button>
+                <button data-cam="analemma" class="cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800/70 text-slate-300 border border-slate-700/60 hover:bg-slate-700/70 transition cursor-pointer text-left truncate">
+                    ☀ Sun Analemma &amp; Moon
+                </button>
+            </div>
+        </div>
+
+        <!-- Scrollable Controls Body -->
+        <div class="p-3.5 overflow-y-auto panel-scroll space-y-4 flex-1">
+
+            <!-- SECTION 1: 3 Geometric Magnet States & Polarity Flip -->
+            <div class="space-y-2.5 bg-slate-900/65 p-3 rounded-xl border border-sky-500/30">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-sky-300">1. Dual Ring Magnet States</span>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+                        <input type="checkbox" id="toggle-magnets" checked class="accent-sky-400 rounded cursor-pointer">
+                        Show
+                    </label>
+                </div>
+
+                <!-- 3 State Buttons -->
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button data-mag-state="COPLANAR" class="mag-state-btn py-1.5 px-1 rounded-lg text-[10px] font-semibold bg-slate-800/80 text-slate-300 border border-slate-700 hover:bg-slate-700/80 transition cursor-pointer">
+                        1. Same Plane
+                    </button>
+                    <button data-mag-state="ABOVE" class="mag-state-btn pill-active py-1.5 px-1 rounded-lg text-[10px] font-semibold border transition cursor-pointer">
+                        2. Above (y+4.2)
+                    </button>
+                    <button data-mag-state="TILTED" class="mag-state-btn py-1.5 px-1 rounded-lg text-[10px] font-semibold bg-slate-800/80 text-slate-300 border border-slate-700 hover:bg-slate-700/80 transition cursor-pointer">
+                        3. 90° Tilted
+                    </button>
+                </div>
+
+                <!-- Polarity Alignment Toggle (Attraction vs Repulsion) -->
+                <div class="pt-0.5">
+                    <button id="btn-flip-polarity"
+                        class="w-full py-2 px-3 rounded-lg text-[11px] font-semibold flex items-center justify-between bg-gradient-to-r from-sky-500/20 via-slate-800/90 to-red-500/20 border border-sky-400/40 hover:border-sky-300 transition cursor-pointer">
+                        <span class="flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span>
+                            <span id="polarity-label-text">Inner: N↑ Blue / S↓ Red (Parallel)</span>
+                        </span>
+                        <span class="text-[10px] mono px-1.5 py-0.5 rounded bg-slate-950/70 text-sky-200 border border-slate-700">
+                            FLIP N/S
+                        </span>
+                    </button>
+                </div>
+
+                <!-- Manual Fine-Tuning Sliders -->
+                <div class="space-y-2 pt-1">
+                    <div>
+                        <div class="flex justify-between text-[11px] mb-1">
+                            <span class="text-slate-400">Inner Magnet Height (Y)</span>
+                            <span id="val-mag-y" class="mono text-sky-300">+4.20</span>
+                        </div>
+                        <input type="range" id="ctrl-mag-y" min="-4.5" max="5.0" step="0.05" value="4.20">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-[11px] mb-1">
+                            <span class="text-slate-400">Inner Magnet Tilt Angle</span>
+                            <span id="val-mag-tilt" class="mono text-sky-300">0°</span>
+                        </div>
+                        <input type="range" id="ctrl-mag-tilt" min="0" max="180" step="1" value="0">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <div class="flex justify-between text-[10px] mb-1">
+                                <span class="text-slate-400">Inner Strength</span>
+                                <span id="val-north-mag" class="mono text-sky-300">1.50 T</span>
+                            </div>
+                            <input type="range" id="ctrl-north-mag" min="0.2" max="3.5" step="0.05" value="1.50">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-[10px] mb-1">
+                                <span class="text-slate-400">Outer Strength</span>
+                                <span id="val-outer-mag" class="mono text-amber-300">1.65 T</span>
+                            </div>
+                            <input type="range" id="ctrl-outer-mag" class="amber-slider" min="0.2" max="3.5" step="0.05" value="1.65">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Flux Source & Intersection Visibility Toggles -->
+                <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800/80 text-[10px]">
+                    <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                        <input type="checkbox" id="toggle-inner-flux" checked class="accent-sky-400 cursor-pointer">
+                        <span>Inner Ring Flux</span>
+                    </label>
+                    <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                        <input type="checkbox" id="toggle-outer-flux" checked class="accent-amber-400 cursor-pointer">
+                        <span>Outer Ring Flux</span>
+                    </label>
+                    <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                        <input type="checkbox" id="toggle-intersection" checked class="accent-emerald-400 cursor-pointer">
+                        <span>Null &amp; Shear Zones</span>
+                    </label>
+                    <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                        <input type="checkbox" id="toggle-callouts" checked class="accent-violet-400 cursor-pointer">
+                        <span>3D HUD Labels</span>
+                    </label>
+                    <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer col-span-2">
+                        <input type="checkbox" id="toggle-b-vectors" checked class="accent-sky-400 cursor-pointer">
+                        <span>Superposed B-Field Arrows</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- SECTION 2: DC vs AC Standing-Wave Flux Modes -->
+            <div class="space-y-2.5 bg-slate-900/55 p-2.5 rounded-xl border border-cyan-500/20">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">2. Flux Current Mode (DC / AC)</span>
+                    <div class="flex items-center gap-2.5 text-[11px]">
+                        <label class="inline-flex items-center gap-1 cursor-pointer text-slate-300">
+                            <input type="checkbox" id="toggle-lines" checked class="accent-cyan-400 cursor-pointer">
+                            Lines
+                        </label>
+                        <label class="inline-flex items-center gap-1 cursor-pointer text-slate-300">
+                            <input type="checkbox" id="toggle-dots" checked class="accent-cyan-400 cursor-pointer">
+                            Dots
+                        </label>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button data-mode="DC" class="mode-btn pill-active py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer">
+                        DC Flow
+                    </button>
+                    <button data-mode="AC" class="mode-btn py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800/70 text-slate-300 border border-slate-700 hover:bg-slate-700/70 transition cursor-pointer">
+                        AC Wave
+                    </button>
+                    <button data-mode="HYBRID" class="mode-btn py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800/70 text-slate-300 border border-slate-700 hover:bg-slate-700/70 transition cursor-pointer">
+                        DC + AC
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <div class="flex justify-between text-[10px] mb-1">
+                            <span class="text-slate-400">DC Drift Speed</span>
+                            <span id="val-flux-speed" class="mono text-cyan-300">1.20x</span>
+                        </div>
+                        <input type="range" id="ctrl-flux-speed" min="0" max="4.5" step="0.05" value="1.20">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[10px] mb-1">
+                            <span class="text-slate-400">AC Freq (Hz)</span>
+                            <span id="val-ac-freq" class="mono text-cyan-300">1.80 Hz</span>
+                        </div>
+                        <input type="range" id="ctrl-ac-freq" min="0.2" max="6.0" step="0.1" value="1.80">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <div class="flex justify-between text-[10px] mb-1">
+                            <span class="text-slate-400">AC Excursion</span>
+                            <span id="val-ac-amp" class="mono text-cyan-300">0.42 rad</span>
+                        </div>
+                        <input type="range" id="ctrl-ac-amp" min="0.05" max="1.20" step="0.02" value="0.42">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[10px] mb-1">
+                            <span class="text-slate-400">Dot Density</span>
+                            <span id="val-dot-count" class="mono text-cyan-300">2800</span>
+                        </div>
+                        <input type="range" id="ctrl-dot-count" min="400" max="5000" step="100" value="2800">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <div class="flex justify-between text-[10px] mb-1">
+                            <span class="text-slate-400">Loop Count</span>
+                            <span id="val-line-count" class="mono text-cyan-300">24</span>
+                        </div>
+                        <input type="range" id="ctrl-line-count" min="8" max="44" step="2" value="24">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[10px] mb-1">
+                            <span class="text-slate-400">Line Thickness</span>
+                            <span id="val-line-thick" class="mono text-cyan-300">0.024</span>
+                        </div>
+                        <input type="range" id="ctrl-line-thick" min="0.008" max="0.075" step="0.002" value="0.024">
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION 3: Real Astronomical Sun Analemma & Moon Phases -->
+            <div class="space-y-2.5 bg-slate-900/55 p-2.5 rounded-xl border border-amber-500/20">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-amber-300">3. Sun Analemma &amp; Moon Phase</span>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+                        <input type="checkbox" id="toggle-celestial" checked class="accent-amber-400 rounded cursor-pointer">
+                        Active
+                    </label>
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400">Time Compression (0x – 100x)</span>
+                        <span id="val-time-speed" class="mono text-amber-300">12x</span>
+                    </div>
+                    <input type="range" id="ctrl-time-speed" class="amber-slider" min="0" max="100" step="1" value="12">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400">Day of Year</span>
+                        <span id="val-day-of-year" class="mono text-amber-300">Day 345 (Dec 11)</span>
+                    </div>
+                    <input type="range" id="ctrl-day-of-year" class="amber-slider" min="0" max="365" step="0.25" value="345">
+                </div>
+
+                <div class="flex items-center justify-between pt-0.5 text-[11px]">
+                    <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                        <input type="checkbox" id="toggle-analemma" checked class="accent-amber-400 cursor-pointer">
+                        <span>3D Figure-8 Analemma</span>
+                    </label>
+                    <label class="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                        <input type="checkbox" id="toggle-lunar-orbit" checked class="accent-amber-400 cursor-pointer">
+                        <span>Lunar 5.14° Orbit</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- SECTION 4: Dielectric Geometry & Plane of Inertia -->
+            <div class="space-y-2.5">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300 block">4. Dielectric &amp; Plane of Inertia</span>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <div class="flex justify-between text-[10px] mb-1">
+                            <span class="text-slate-400">Throat Pinch</span>
+                            <span id="val-pinch" class="mono text-amber-300">1.05</span>
+                        </div>
+                        <input type="range" id="ctrl-pinch" class="amber-slider" min="0.50" max="1.65" step="0.02" value="1.05">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[10px] mb-1">
+                            <span class="text-slate-400">Vortex Helicity</span>
+                            <span id="val-twist" class="mono text-amber-300">+1.35</span>
+                        </div>
+                        <input type="range" id="ctrl-twist" class="amber-slider" min="-3.0" max="3.0" step="0.05" value="1.35">
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400">Plane of Inertia Opacity</span>
+                        <span id="val-plane-opacity" class="mono text-amber-300">0.72</span>
+                    </div>
+                    <input type="range" id="ctrl-plane-opacity" class="amber-slider" min="0" max="1" step="0.05" value="0.72">
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+                    <label class="flex items-center gap-2 bg-slate-900/70 px-2.5 py-2 rounded-lg border border-slate-800 cursor-pointer hover:border-sky-500/40">
+                        <input type="checkbox" id="toggle-torus-wire" checked class="accent-sky-400 cursor-pointer">
+                        <span class="text-slate-300">Toroid Lattice</span>
+                    </label>
+                    <label class="flex items-center gap-2 bg-slate-900/70 px-2.5 py-2 rounded-lg border border-slate-800 cursor-pointer hover:border-sky-500/40">
+                        <input type="checkbox" id="toggle-autorotate" checked class="accent-sky-400 cursor-pointer">
+                        <span class="text-slate-300">Auto-Orbit Cam</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Bottom-Left Interactive Legend -->
+    <div class="fixed bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 pointer-events-none hidden lg:flex items-center gap-4 glass-panel rounded-full px-4 py-1.5 text-[11px] text-slate-300">
+        <span class="flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
+            North Pole (Blue)
+        </span>
+        <span class="flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-red-500 shadow-[0_0_8px_#ef4444]"></span>
+            South Pole (Red)
+        </span>
+        <span class="flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+            Equator Null Ring (By = 0)
+        </span>
+        <span class="flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+            Sun Analemma &amp; Moon Phase
+        </span>
+    </div>
+
+    <script>
+        /**
+         * Conjugate Dielectric-Magnetic Vortex & Dual Ring Magnet Simulator
+         * - Dual Ring Magnets with strict North = Blue (#38bdf8) and South = Red (#ef4444) faces.
+         * - 3 Geometric States with smooth interpolation + manual fine-tuning:
+         *     1. COPLANAR ("Same Plane", y = 0, tilt = 0°)
+         *     2. ABOVE ("Above", y = +4.2, tilt = 0°)
+         *     3. TILTED ("90° Tilted", y = +1.8, tilt = 90°)
+         * - True 3D Biot-Savart magnetic field line emission with RK4 streamline integration
+         *   from BOTH the Inner Ring Magnet and the Outer Ring Magnet.
+         * - Real-time magnetic force F = grad(m1 · B2), torque tau = m1 x B2, interaction energy U = -m1 · B2,
+         *   live Snap / Repel / Torque warnings, force/torque arcs, and 3D intersection zone callouts.
+         * - Local flux dot acceleration (white-hot in attraction throats) & deflection (at repulsion barriers).
+         * - DC, AC standing-wave, and Hybrid flux modes + real astronomical Sun Analemma & Moon Phases.
+         */
+
+        const state = {
+            // Dual Magnet Geometry & Polarity
+            magnetPreset: 'ABOVE',     // 'COPLANAR' | 'ABOVE' | 'TILTED'
+            innerY: 4.20,              // Current interpolated Y
+            targetY: 4.20,             // Target Y for smooth transition
+            innerTiltDeg: 0,           // Current interpolated Tilt (degrees)
+            targetTiltDeg: 0,          // Target Tilt (degrees)
+            innerPolarity: 1,          // +1 = North Blue UP / South Red DOWN, -1 = Flipped
+            northMagStrength: 1.50,    // Inner magnet strength (Tesla)
+            outerMagStrength: 1.65,    // Outer magnet strength (Tesla)
+            showMagnets: true,
+            showInnerFlux: true,
+            showOuterFlux: true,
+            showIntersection: true,
+            showCallouts: true,
+            showBVectors: true,
+
+            // Current Mode (DC / AC / HYBRID)
+            currentMode: 'DC',
+            acFreq: 1.80,
+            acAmp: 0.42,
+
+            // Astronomical Ephemeris
+            dayOfYear: 345.0,
+            timeSpeed: 12,
+            showCelestial: true,
+            showAnalemma: true,
+            showLunarOrbit: true,
+
+            // Vortex & Plane of Inertia
+            fluxSpeed: 1.20,
+            lineThickness: 0.024,
+            lineCount: 24,
+            dotCount: 2800,
+            dotSize: 0.088,
+            pinch: 1.05,
+            twist: 1.35,
+            planeOpacity: 0.72,
+            showLines: true,
+            showDots: true,
+            showTorusWire: true,
+            autoRotate: true
+        };
+
+        // --- Three.js Core Objects ---
+        let scene, camera, renderer, controls;
+        const clock = new THREE.Clock();
+        let simTime = 0;
+
+        let rootGroup;
+        let inertiaPlaneGroup, inertiaDiscMat;
+        let innerFluxGroup, outerFluxGroup, fluxPulsesGroup;
+        let torusLatticeMesh;
+        let fluxPoints, particleData = [];
+        let pulseMeshes = [];
+        let activeTracedCurves = []; // Stores live RK4 curves from both rings so dots ride them
+
+        // Dual Ring Magnets & Force/Torque/Intersection Visuals
+        let dualMagnetsGroup;
+        let innerMagnetContainer;
+        let outerMagnetContainer;
+        let intersectionGroup, intersectionRingMesh, intersectionNodes = [];
+        let collisionMarkersGroup, collisionMarkers = [];
+        let bVectorGroup, bVectorArrows = [];
+        let forceArcsGroup, forceArcMeshes = [];
+        let calloutAnchors = [];
+
+        // Astronomical Sun Analemma & Moon Phases
+        let celestialGroup;
+        let sunGroup, sunAnalemmaLine;
+        let moonGroup, moonMat, moonOrbitLine, moonRingsGroup;
+
+        // Ring Magnet Physical Constants & Discretized Biot-Savart Loops
+        const INNER_RING_RADIUS = 1.15;
+        const OUTER_RING_RADIUS = 6.95;
+        const LOOP_SEGMENTS = 36;
+        let outerLoopPts = [];
+        let outerLoopDl = [];
+        let innerLoopPts = [];
+        let innerLoopDl = [];
+
+        // Live Computed Physics Metrics
+        let physicsMetrics = {
+            forceY: 0,
+            forceRadial: 0,
+            torqueMag: 0,
+            energyU: 0,
+            nullRadius: 4.45,
+            regime: 'EQUILIBRIUM', // 'SNAP' | 'REPEL' | 'TORQUE' | 'EQUILIBRIUM'
+            zones: []
+        };
+
+        // --- Exact 3D Biot-Savart Finite Circular Current Loop Engine ---
+        /**
+         * Precomputes the 36 discretized current segments (p_i, dl_i) for the fixed Outer Ring Magnet
+         * lying on y = 0 with North Blue UP (+Y) and South Red DOWN (-Y).
+         */
+        function buildOuterBiotSavartLoop() {
+            outerLoopPts = [];
+            outerLoopDl = [];
+            for (let i = 0; i < LOOP_SEGMENTS; i++) {
+                const a1 = (i / LOOP_SEGMENTS) * Math.PI * 2;
+                const a2 = ((i + 1) / LOOP_SEGMENTS) * Math.PI * 2;
+                const p1 = new THREE.Vector3(OUTER_RING_RADIUS * Math.cos(a1), 0, -OUTER_RING_RADIUS * Math.sin(a1));
+                const p2 = new THREE.Vector3(OUTER_RING_RADIUS * Math.cos(a2), 0, -OUTER_RING_RADIUS * Math.sin(a2));
+                outerLoopPts.push(p1.clone().add(p2).multiplyScalar(0.5));
+                outerLoopDl.push(p2.clone().sub(p1));
+            }
+        }
+
+        /**
+         * Updates the 36 discretized current segments (p_i, dl_i) for the movable/tiltable
+         * Inner Ring Magnet whenever its height, tilt, or polarity changes.
+         */
+        function rebuildInnerBiotSavartLoop() {
+            innerLoopPts = [];
+            innerLoopDl = [];
+            const tiltRad = (state.innerTiltDeg * Math.PI) / 180;
+            const cosT = Math.cos(tiltRad);
+            const sinT = Math.sin(tiltRad);
+            const pol = state.innerPolarity;
+
+            for (let i = 0; i < LOOP_SEGMENTS; i++) {
+                const a1 = (i / LOOP_SEGMENTS) * Math.PI * 2;
+                const a2 = ((i + 1) / LOOP_SEGMENTS) * Math.PI * 2;
+
+                const lx1 = INNER_RING_RADIUS * Math.cos(a1);
+                const lz1 = -INNER_RING_RADIUS * Math.sin(a1) * pol;
+                const lx2 = INNER_RING_RADIUS * Math.cos(a2);
+                const lz2 = -INNER_RING_RADIUS * Math.sin(a2) * pol;
+
+                const p1 = new THREE.Vector3(
+                    lx1 * cosT,
+                    state.innerY + lx1 * sinT,
+                    lz1
+                );
+                const p2 = new THREE.Vector3(
+                    lx2 * cosT,
+                    state.innerY + lx2 * sinT,
+                    lz2
+                );
+
+                innerLoopPts.push(p1.clone().add(p2).multiplyScalar(0.5));
+                innerLoopDl.push(p2.clone().sub(p1));
+            }
+        }
+
+        /**
+         * Evaluates Biot-Savart magnetic field B_outer(pos) from the Outer Ring Magnet.
+         */
+        function evaluateOuterRingB(pos, outB) {
+            outB.set(0, 0, 0);
+            const scale = state.outerMagStrength * 2.15;
+            const coreSoft2 = 0.24;
+
+            for (let i = 0; i < LOOP_SEGMENTS; i++) {
+                const mid = outerLoopPts[i];
+                const dl = outerLoopDl[i];
+                const rx = pos.x - mid.x;
+                const ry = pos.y - mid.y;
+                const rz = pos.z - mid.z;
+                const r2 = rx * rx + ry * ry + rz * rz + coreSoft2;
+                const invR3 = scale / (r2 * Math.sqrt(r2));
+
+                outB.x += (dl.y * rz - dl.z * ry) * invR3;
+                outB.y += (dl.z * rx - dl.x * rz) * invR3;
+                outB.z += (dl.x * ry - dl.y * rx) * invR3;
+            }
+            return outB;
+        }
+
+        /**
+         * Evaluates Biot-Savart magnetic field B_inner(pos) from the Inner Ring Magnet.
+         */
+        function evaluateInnerRingB(pos, outB) {
+            outB.set(0, 0, 0);
+            const scale = state.northMagStrength * 1.45;
+            const coreSoft2 = 0.085;
+
+            for (let i = 0; i < LOOP_SEGMENTS; i++) {
+                const mid = innerLoopPts[i];
+                const dl = innerLoopDl[i];
+                const rx = pos.x - mid.x;
+                const ry = pos.y - mid.y;
+                const rz = pos.z - mid.z;
+                const r2 = rx * rx + ry * ry + rz * rz + coreSoft2;
+                const invR3 = scale / (r2 * Math.sqrt(r2));
+
+                outB.x += (dl.y * rz - dl.z * ry) * invR3;
+                outB.y += (dl.z * rx - dl.x * rz) * invR3;
+                outB.z += (dl.x * ry - dl.y * rx) * invR3;
+            }
+            return outB;
+        }
+
+        /**
+         * Total superposed magnetic vector field B_total = B_inner + B_outer + helical vortex component.
+         */
+        const _tmpBOut = new THREE.Vector3();
+        const _tmpBIn = new THREE.Vector3();
+        function evaluateTotalMagneticField(pos, outB) {
+            evaluateOuterRingB(pos, _tmpBOut);
+            evaluateInnerRingB(pos, _tmpBIn);
+            outB.copy(_tmpBOut).add(_tmpBIn);
+
+            if (Math.abs(state.twist) > 0.01) {
+                const rho2 = pos.x * pos.x + pos.z * pos.z + 0.6;
+                const twistStrength = state.twist * 0.14 * Math.exp(-rho2 * 0.045);
+                outB.x += -pos.z * twistStrength;
+                outB.z += pos.x * twistStrength;
+            }
+            return outB;
+        }
+
+        // --- 4th-Order Runge-Kutta (RK4) Magnetic Field Line Streamline Tracer ---
+        function traceStreamlineRK4(seedPos, dirSign, maxSteps, stepSize) {
+            const pts = [seedPos.clone()];
+            const p = seedPos.clone();
+            const k1 = new THREE.Vector3();
+            const k2 = new THREE.Vector3();
+            const k3 = new THREE.Vector3();
+            const k4 = new THREE.Vector3();
+            const tmp = new THREE.Vector3();
+
+            const sampleUnitB = (pos, out) => {
+                evaluateTotalMagneticField(pos, out);
+                const len = out.length();
+                if (len < 1e-6) return false;
+                out.multiplyScalar(dirSign / len);
+                return true;
+            };
+
+            const tiltRad = (state.innerTiltDeg * Math.PI) / 180;
+            const cosT = Math.cos(-tiltRad);
+            const sinT = Math.sin(-tiltRad);
+
+            for (let s = 0; s < maxSteps; s++) {
+                if (!sampleUnitB(p, k1)) break;
+
+                tmp.copy(p).addScaledVector(k1, stepSize * 0.5);
+                if (!sampleUnitB(tmp, k2)) break;
+
+                tmp.copy(p).addScaledVector(k2, stepSize * 0.5);
+                if (!sampleUnitB(tmp, k3)) break;
+
+                tmp.copy(p).addScaledVector(k3, stepSize);
+                if (!sampleUnitB(tmp, k4)) break;
+
+                p.addScaledVector(k1, stepSize / 6)
+                 .addScaledVector(k2, stepSize / 3)
+                 .addScaledVector(k3, stepSize / 3)
+                 .addScaledVector(k4, stepSize / 6);
+
+                pts.push(p.clone());
+
+                if (p.lengthSq() > 145.0) break;
+
+                if (s > 6) {
+                    const rhoOuter = Math.sqrt(p.x * p.x + p.z * p.z);
+                    const dOuter = Math.sqrt(Math.pow(rhoOuter - OUTER_RING_RADIUS, 2) + p.y * p.y);
+                    if (dOuter < 0.19) break;
+
+                    const dx = p.x;
+                    const dy = p.y - state.innerY;
+                    const lx = dx * cosT - dy * sinT;
+                    const ly = dx * sinT + dy * cosT;
+                    const rhoInner = Math.sqrt(lx * lx + p.z * p.z);
+                    const dInner = Math.sqrt(Math.pow(rhoInner - INNER_RING_RADIUS, 2) + ly * ly);
+                    if (dInner < 0.15) break;
+                }
+            }
+            return pts;
+        }
+
+        function traceFullBidirectionalFieldLine(seedPos, stepSize = 0.22, maxHalfSteps = 56) {
+            const backwardPts = traceStreamlineRK4(seedPos, -1, maxHalfSteps, stepSize);
+            const forwardPts = traceStreamlineRK4(seedPos, +1, maxHalfSteps, stepSize);
+            backwardPts.reverse();
+            if (backwardPts.length > 0) backwardPts.pop();
+            return backwardPts.concat(forwardPts);
+        }
+
+        // --- Intersection Zone Detection & Force/Torque/Energy Telemetry ---
+        function detectFieldIntersectionZones(nullR) {
+            const zones = [];
+            const bIn = new THREE.Vector3();
+            const bOut = new THREE.Vector3();
+            const bNet = new THREE.Vector3();
+
+            const candidateDirs = [
+                new THREE.Vector3(1, 0, 0),
+                new THREE.Vector3(-1, 0, 0)
+            ];
+
+            let bestCollision = null;
+            let bestCollisionScore = -1;
+            let bestBridge = null;
+            let bestBridgeScore = -1;
+
+            for (let r = 0.6; r <= 6.2; r += 0.45) {
+                for (let y = -2.8; y <= 3.6; y += 0.45) {
+                    for (let dIdx = 0; dIdx < candidateDirs.length; dIdx++) {
+                        const dir = candidateDirs[dIdx];
+                        const p = new THREE.Vector3(dir.x * r, y, dir.z * r);
+                        evaluateInnerRingB(p, bIn);
+                        evaluateOuterRingB(p, bOut);
+
+                        const mIn = bIn.length();
+                        const mOut = bOut.length();
+                        if (mIn < 0.08 || mOut < 0.08) continue;
+
+                        bNet.copy(bIn).add(bOut);
+                        const cosAngle = bIn.dot(bOut) / (mIn * mOut);
+
+                        if (cosAngle < 0.15) {
+                            const score = Math.min(mIn, mOut) * (1.0 - cosAngle);
+                            if (score > bestCollisionScore) {
+                                bestCollisionScore = score;
+                                bestCollision = {
+                                    pos: p.clone(),
+                                    bIn: bIn.clone(),
+                                    bOut: bOut.clone(),
+                                    angleDeg: Math.round(Math.acos(THREE.MathUtils.clamp(cosAngle, -1, 1)) * 180 / Math.PI),
+                                    type: cosAngle < -0.65 ? 'COLLISION' : 'SHEAR'
+                                };
+                            }
+                        } else if (cosAngle > 0.72) {
+                            const score = Math.min(mIn, mOut) * cosAngle;
+                            if (score > bestBridgeScore) {
+                                bestBridgeScore = score;
+                                bestBridge = {
+                                    pos: p.clone(),
+                                    bIn: bIn.clone(),
+                                    bOut: bOut.clone(),
+                                    angleDeg: Math.round(Math.acos(THREE.MathUtils.clamp(cosAngle, -1, 1)) * 180 / Math.PI),
+                                    type: 'BRIDGE'
+                                };
+                            }
+                        }
+                    }
+                }
+            }
+
+            const nullPos = new THREE.Vector3(nullR, 0, 0);
+            evaluateInnerRingB(nullPos, bIn);
+            evaluateOuterRingB(nullPos, bOut);
+            zones.push({
+                pos: nullPos,
+                bIn: bIn.clone(),
+                bOut: bOut.clone(),
+                type: 'NULL',
+                title: `NULL POINT (r₀ = ${nullR.toFixed(2)})`,
+                detail: 'B_inner + B_outer = 0 · Polarity flips Blue ↔ Red'
+            });
+
+            if (bestCollision) {
+                zones.push({
+                    pos: bestCollision.pos,
+                    bIn: bestCollision.bIn,
+                    bOut: bestCollision.bOut,
+                    type: bestCollision.type,
+                    title: bestCollision.type === 'COLLISION'
+                        ? `FLUX COLLISION WALL (${bestCollision.angleDeg}°)`
+                        : `90° SHEAR INTERSECTION (${bestCollision.angleDeg}°)`,
+                    detail: bestCollision.type === 'COLLISION'
+                        ? 'Opposing lines collide & deflect sideways (Repulsion)'
+                        : 'Orthogonal fields cross · Creates twist & torque'
+                });
+            }
+
+            if (bestBridge) {
+                zones.push({
+                    pos: bestBridge.pos,
+                    bIn: bestBridge.bIn,
+                    bOut: bestBridge.bOut,
+                    type: bestBridge.type,
+                    title: `FLUX BRIDGE THROAT (${bestBridge.angleDeg}°)`,
+                    detail: 'Constructive N→S linkage · Dots accelerate white-hot'
+                });
+            }
+
+            return zones;
+        }
+
+        function computeMagnetPhysicsAndWarnings() {
+            const tiltRad = (state.innerTiltDeg * Math.PI) / 180;
+            const mDir = new THREE.Vector3(-Math.sin(tiltRad), Math.cos(tiltRad), 0).multiplyScalar(state.innerPolarity);
+            const mMag = state.northMagStrength * 3.2;
+            const mVec = mDir.clone().multiplyScalar(mMag);
+
+            const eps = 0.08;
+            const pCenter = new THREE.Vector3(0, state.innerY, 0);
+            const pUp = new THREE.Vector3(0, state.innerY + eps, 0);
+            const pDown = new THREE.Vector3(0, state.innerY - eps, 0);
+            const pRadOut = new THREE.Vector3(INNER_RING_RADIUS + eps, state.innerY, 0);
+            const pRadIn = new THREE.Vector3(INNER_RING_RADIUS - eps, state.innerY, 0);
+
+            const bCenter = new THREE.Vector3();
+            const bUp = new THREE.Vector3();
+            const bDown = new THREE.Vector3();
+            const bRadOut = new THREE.Vector3();
+            const bRadIn = new THREE.Vector3();
+
+            evaluateOuterRingB(pCenter, bCenter);
+            evaluateOuterRingB(pUp, bUp);
+            evaluateOuterRingB(pDown, bDown);
+            evaluateOuterRingB(pRadOut, bRadOut);
+            evaluateOuterRingB(pRadIn, bRadIn);
+
+            const energyU = -mVec.dot(bCenter);
+            const forceY = (mVec.dot(bUp) - mVec.dot(bDown)) / (2 * eps);
+            const forceRadial = (mVec.dot(bRadOut) - mVec.dot(bRadIn)) / (2 * eps);
+            const torqueVec = new THREE.Vector3().crossVectors(mVec, bCenter);
+            const torqueMag = torqueVec.length();
+
+            const testPos = new THREE.Vector3();
+            const testB = new THREE.Vector3();
+            let prevBy = null;
+            let nullR = 4.45;
+            for (let r = 1.4; r <= 6.8; r += 0.05) {
+                testPos.set(r, 0, 0);
+                evaluateTotalMagneticField(testPos, testB);
+                if (prevBy !== null && ((prevBy <= 0 && testB.y >= 0) || (prevBy >= 0 && testB.y <= 0))) {
+                    const t = Math.abs(prevBy) / (Math.abs(prevBy) + Math.abs(testB.y) + 1e-6);
+                    nullR = (r - 0.05) + t * 0.05;
+                    break;
+                }
+                prevBy = testB.y;
+            }
+
+            const detectedZones = detectFieldIntersectionZones(nullR);
+
+            physicsMetrics = {
+                forceY,
+                forceRadial,
+                torqueMag,
+                energyU,
+                nullRadius: nullR,
+                regime: 'EQUILIBRIUM',
+                zones: detectedZones
+            };
+
+            const banner = document.getElementById('snap-warning-banner');
+            const iconEl = document.getElementById('snap-warning-icon');
+            const titleEl = document.getElementById('snap-warning-title');
+            const badgeEl = document.getElementById('snap-warning-badge');
+            const descEl = document.getElementById('snap-warning-desc');
+
+            const absY = Math.abs(state.innerY);
+            const isTilted = Math.abs(Math.sin(tiltRad)) > 0.55;
+            const isCoplanar = absY < 0.65 && !isTilted;
+
+            const netForce = isCoplanar ? forceRadial : forceY;
+            const forceDirLabel = Math.abs(netForce) < 0.12
+                ? 'Null'
+                : (isCoplanar
+                    ? (netForce > 0 ? 'Outward Snap' : 'Inward Repel')
+                    : (netForce < 0 && state.innerY > 0) || (netForce > 0 && state.innerY < 0)
+                        ? 'Attract ↓'
+                        : 'Repel ↑');
+
+            document.getElementById('hud-force').textContent = `${netForce >= 0 ? '+' : ''}${netForce.toFixed(2)} N (${forceDirLabel})`;
+            document.getElementById('hud-torque').textContent = `${torqueMag.toFixed(2)} N·m`;
+            document.getElementById('hud-energy').textContent = `${energyU >= 0 ? '+' : ''}${energyU.toFixed(2)} J`;
+            document.getElementById('hud-null-radius').textContent = `r₀ ${nullR.toFixed(2)} · ${detectedZones.length} Zones`;
+
+            if (isTilted && torqueMag > 0.35) {
+                physicsMetrics.regime = 'TORQUE';
+                banner.className = 'glass-panel rounded-xl px-3.5 py-2 pointer-events-auto border-l-4 border-amber-400 alert-pulse transition-all duration-300 flex items-start gap-2.5';
+                iconEl.textContent = '🔄';
+                titleEl.className = 'text-[11px] font-bold tracking-wide uppercase text-amber-300';
+                titleEl.textContent = `90° ORTHOGONAL SHEAR & TORQUE (τ = ${torqueMag.toFixed(2)} N·m)`;
+                badgeEl.className = 'text-[9px] mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/40';
+                badgeEl.textContent = 'CROSS-FIELD SHEAR';
+                descEl.textContent = 'Inner horizontal flux intersects outer vertical flux at 90°—creating asymmetric quadrupole lobes & rotational snap torque.';
+            } else if ((isCoplanar && state.innerPolarity > 0) || (!isCoplanar && energyU < -0.25 && Math.abs(forceY) > 0.15)) {
+                physicsMetrics.regime = 'SNAP';
+                banner.className = 'glass-panel rounded-xl px-3.5 py-2 pointer-events-auto border-l-4 border-sky-400 alert-pulse transition-all duration-300 flex items-start gap-2.5';
+                iconEl.textContent = '⚡';
+                titleEl.className = 'text-[11px] font-bold tracking-wide uppercase text-sky-300';
+                titleEl.textContent = isCoplanar
+                    ? 'COPLANAR FLUX MERGER & RADIAL SNAP'
+                    : `AXIAL FLUX BRIDGING & SNAP (F = ${Math.abs(forceY).toFixed(2)} N)`;
+                badgeEl.className = 'text-[9px] mono px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200 border border-sky-400/40';
+                badgeEl.textContent = 'ATTRACTION BRIDGE';
+                descEl.textContent = 'North (Blue) lines of one ring connect directly into South (Red) of the other—merging into a unified, high-velocity flux throat.';
+            } else if ((isCoplanar && state.innerPolarity < 0) || (!isCoplanar && energyU > 0.25)) {
+                physicsMetrics.regime = 'REPEL';
+                banner.className = 'glass-panel rounded-xl px-3.5 py-2 pointer-events-auto border-l-4 border-red-500 alert-pulse transition-all duration-300 flex items-start gap-2.5';
+                iconEl.textContent = '🛑';
+                titleEl.className = 'text-[11px] font-bold tracking-wide uppercase text-red-400';
+                titleEl.textContent = isCoplanar
+                    ? 'HEAD-ON FLUX COLLISION & REPULSION WALL'
+                    : `OPPOSING FLUX COLLISION BARRIER (U = +${energyU.toFixed(2)} J)`;
+                badgeEl.className = 'text-[9px] mono px-1.5 py-0.5 rounded bg-red-500/20 text-red-200 border border-red-400/40';
+                badgeEl.textContent = 'FLUX COLLISION';
+                descEl.textContent = 'Like-pole flux lines collide head-on at the boundary wall, flattening and deflecting radially outward.';
+            } else {
+                physicsMetrics.regime = 'EQUILIBRIUM';
+                banner.className = 'glass-panel rounded-xl px-3.5 py-2 pointer-events-auto border-l-4 border-emerald-400 transition-all duration-300 flex items-start gap-2.5';
+                iconEl.textContent = '⚖️';
+                titleEl.className = 'text-[11px] font-bold tracking-wide uppercase text-emerald-300';
+                titleEl.textContent = 'EQUILIBRIUM / EQUATOR NULL INVERSION';
+                badgeEl.className = 'text-[9px] mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-400/40';
+                badgeEl.textContent = 'BALANCED';
+                descEl.textContent = 'Inner and outer flux shells balance across the emerald Equator Null Ring (By = 0). Move or flip N/S to inspect reactions.';
+            }
+        }
+
+        // --- Real Astronomical Ephemeris Engine ---
+        function computeAstronomicalEphemeris(dayOfYear) {
+            const d = ((dayOfYear % 365.25) + 365.25) % 365.25;
+            const baseDate = new Date(Date.UTC(2026, 0, 1));
+            baseDate.setUTCDate(baseDate.getUTCDate() + Math.floor(d));
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const dateStr = `${months[baseDate.getUTCMonth()]} ${baseDate.getUTCDate()}, 2026`;
+
+            const gamma = (2 * Math.PI / 365.25) * (d - 1);
+            const eotMinutes = 229.18 * (
+                0.000075 +
+                0.001868 * Math.cos(gamma) -
+                0.032077 * Math.sin(gamma) -
+                0.014615 * Math.cos(2 * gamma) -
+                0.040849 * Math.sin(2 * gamma)
+            );
+
+            const solarDeclRad =
+                0.006918 -
+                0.399912 * Math.cos(gamma) +
+                0.070257 * Math.sin(gamma) -
+                0.006758 * Math.cos(2 * gamma) +
+                0.000907 * Math.sin(2 * gamma) -
+                0.002697 * Math.cos(3 * gamma) +
+                0.001480 * Math.sin(3 * gamma);
+            const solarDeclDeg = solarDeclRad * (180 / Math.PI);
+
+            const synodicPeriod = 29.530588853;
+            const lunarAge = (((d - 17.8) % synodicPeriod) + synodicPeriod) % synodicPeriod;
+            const lunarPhaseAngle = (lunarAge / synodicPeriod) * Math.PI * 2;
+            const lunarIllum = 0.5 * (1 - Math.cos(lunarPhaseAngle));
+
+            const draconicPeriod = 27.21222;
+            const nodicAngle = (2 * Math.PI / draconicPeriod) * d;
+            const lunarLatRad = (5.145 * Math.PI / 180) * Math.sin(nodicAngle);
+
+            const phaseDeg = (lunarPhaseAngle * 180 / Math.PI) % 360;
+            let lunarPhaseName = 'New Moon';
+            if (phaseDeg < 12 || phaseDeg >= 348) lunarPhaseName = 'New Moon';
+            else if (phaseDeg < 78) lunarPhaseName = 'Waxing Cresc.';
+            else if (phaseDeg < 102) lunarPhaseName = 'First Quarter';
+            else if (phaseDeg < 168) lunarPhaseName = 'Waxing Gibb.';
+            else if (phaseDeg < 192) lunarPhaseName = 'Full Moon';
+            else if (phaseDeg < 258) lunarPhaseName = 'Waning Gibb.';
+            else if (phaseDeg < 282) lunarPhaseName = 'Third Quarter';
+            else lunarPhaseName = 'Waning Cresc.';
+
+            return {
+                day: d,
+                dateStr,
+                solarDeclRad,
+                solarDeclDeg,
+                eotMinutes,
+                lunarPhaseAngle,
+                lunarIllum,
+                lunarPhaseName,
+                lunarLatRad
+            };
+        }
+
+        function evaluateSunAnalemmaPos(eotMinutes, solarDeclRad, outVec) {
+            const baseRadius = 4.35 / Math.pow(state.pinch, 0.18);
+            const azimuth = (eotMinutes / 16.5) * 0.42;
+            const declNorm = solarDeclRad / (23.44 * Math.PI / 180);
+            const r = baseRadius + declNorm * 0.85;
+            const y = 0.55 + declNorm * 1.45;
+            outVec.set(r * Math.cos(azimuth), y, r * Math.sin(azimuth));
+            return outVec;
+        }
+
+        // --- Conjugate Toroid-Hyperboloid Lattice Geometry ---
+        function evaluateFieldPoint(u, v, shellScale, pinchFactor, twistFactor, targetVec) {
+            const R = 3.25 * shellScale;
+            const r = (2.15 * shellScale) / Math.pow(pinchFactor, 0.34);
+
+            const throatProfile = 1.0 - 0.28 * (pinchFactor - 0.5) * Math.pow(Math.sin(u * 0.5), 2);
+            const radialDist = (R + r * Math.cos(u)) * throatProfile;
+            const y = r * Math.sin(u) * (0.85 + 0.24 * pinchFactor);
+
+            const throatProximity = Math.pow(Math.sin(u * 0.5), 2);
+            const hemisphereSign = Math.sin(u);
+            const azimuthalTwist = v + twistFactor * hemisphereSign * throatProximity * 1.15;
+
+            targetVec.set(
+                radialDist * Math.cos(azimuthalTwist),
+                y,
+                radialDist * Math.sin(azimuthalTwist)
+            );
+            return targetVec;
+        }
+
+        class MagneticFluxCurve extends THREE.Curve {
+            constructor(baseAzimuth, shellScale, pinchFactor, twistFactor) {
+                super();
+                this.baseAzimuth = baseAzimuth;
+                this.shellScale = shellScale;
+                this.pinchFactor = pinchFactor;
+                this.twistFactor = twistFactor;
+            }
+            getPoint(t, optionalTarget = new THREE.Vector3()) {
+                return evaluateFieldPoint(
+                    t * Math.PI * 2,
+                    this.baseAzimuth,
+                    this.shellScale,
+                    this.pinchFactor,
+                    this.twistFactor,
+                    optionalTarget
+                );
+            }
+        }
+
+        function createRadialGlowTexture(innerColor, midColor, outerColor) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+            grad.addColorStop(0, innerColor);
+            grad.addColorStop(0.35, midColor);
+            grad.addColorStop(1, outerColor);
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 128, 128);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // --- Scene Initialization ---
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x02050b, 0.018);
+
+            camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 200);
+            camera.position.set(2.4, 5.6, 14.2);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.minDistance = 3.5;
+            controls.maxDistance = 34.0;
+            controls.autoRotate = state.autoRotate;
+            controls.autoRotateSpeed = 0.52;
+
+            rootGroup = new THREE.Group();
+            scene.add(rootGroup);
+
+            buildOuterBiotSavartLoop();
+            rebuildInnerBiotSavartLoop();
+
+            buildBackgroundAether();
+            buildCoreSingularity();
+            buildPlaneOfInertia();
+
+            innerFluxGroup = new THREE.Group();
+            outerFluxGroup = new THREE.Group();
+            fluxPulsesGroup = new THREE.Group();
+            rootGroup.add(innerFluxGroup);
+            rootGroup.add(outerFluxGroup);
+            rootGroup.add(fluxPulsesGroup);
+
+            buildDualRingMagnets();
+            buildToroidLattice();
+            rebuildFluxLines();
+            rebuildFluxParticles();
+            buildCelestialEphemerisSystem();
+
+            setupUI();
+            syncMagnetStateTo3D(true);
+            window.addEventListener('resize', onWindowResize, false);
+
+            animate();
+        }
+
+        function buildBackgroundAether() {
+            const count = 900;
+            const geo = new THREE.BufferGeometry();
+            const pos = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                const r = 20 + Math.random() * 48;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                pos[i * 3 + 1] = r * Math.cos(phi);
+                pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            const mat = new THREE.PointsMaterial({
+                color: 0x38bdf8,
+                size: 0.13,
+                transparent: true,
+                opacity: 0.28,
+                blending: THREE.AdditiveBlending
+            });
+            scene.add(new THREE.Points(geo, mat));
+        }
+
+        function buildCoreSingularity() {
+            const coreGroup = new THREE.Group();
+            rootGroup.add(coreGroup);
+
+            const coreMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(0.24, 24, 24),
+                new THREE.MeshBasicMaterial({ color: 0xfffbeb, transparent: true, opacity: 0.95 })
+            );
+            coreGroup.add(coreMesh);
+
+            const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+                map: createRadialGlowTexture('rgba(255,251,235,1)', 'rgba(251,191,36,0.55)', 'rgba(56,189,248,0)'),
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            }));
+            sprite.scale.set(2.3, 2.3, 1);
+            coreGroup.add(sprite);
+        }
+
+        function buildPlaneOfInertia() {
+            inertiaPlaneGroup = new THREE.Group();
+            rootGroup.add(inertiaPlaneGroup);
+
+            const discGeo = new THREE.RingGeometry(0.15, 7.0, 112, 16);
+            discGeo.rotateX(-Math.PI / 2);
+
+            inertiaDiscMat = new THREE.ShaderMaterial({
+                transparent: true,
+                depthWrite: false,
+                side: THREE.DoubleSide,
+                blending: THREE.AdditiveBlending,
+                uniforms: {
+                    uTime: { value: 0 },
+                    uOpacity: { value: state.planeOpacity },
+                    uPinch: { value: state.pinch },
+                    uNullRadius: { value: 4.45 },
+                    uACPhase: { value: 0 },
+                    uIsAC: { value: 0 },
+                    uSunPos: { value: new THREE.Vector3(4.35, 0, 0) },
+                    uMoonPos: { value: new THREE.Vector3(-3.2, 0, 0) }
+                },
+                vertexShader: `
+                    varying vec3 vWorldPos;
+                    void main() {
+                        vec4 wp = modelMatrix * vec4(position, 1.0);
+                        vWorldPos = wp.xyz;
+                        gl_Position = projectionMatrix * viewMatrix * wp;
+                    }
+                `,
+                fragmentShader: `
+                    uniform float uTime;
+                    uniform float uOpacity;
+                    uniform float uPinch;
+                    uniform float uNullRadius;
+                    uniform float uACPhase;
+                    uniform float uIsAC;
+                    uniform vec3 uSunPos;
+                    uniform vec3 uMoonPos;
+                    varying vec3 vWorldPos;
+
+                    void main() {
+                        float r = length(vWorldPos.xz);
+                        float angle = atan(vWorldPos.z, vWorldPos.x);
+                        float edgeFade = smoothstep(7.0, 5.2, r) * smoothstep(0.1, 0.45, r);
+
+                        float waveArg = r * (3.2 * uPinch) + mix(uTime * 2.4, sin(uACPhase) * 3.5, uIsAC);
+                        float wave = sin(waveArg) * 0.5 + 0.5;
+                        float fineRings = smoothstep(0.88, 0.99, sin(r * 6.0));
+                        float spokes = smoothstep(0.96, 0.996, abs(cos(angle * 12.0)));
+
+                        float distToNull = abs(r - uNullRadius);
+                        float inversionGlow = exp(-distToNull * 5.2) * (0.78 + 0.22 * sin(angle * 8.0 - uTime * 3.0));
+
+                        float dSun = length(vWorldPos.xz - uSunPos.xz);
+                        float dMoon = length(vWorldPos.xz - uMoonPos.xz);
+                        float celestialRipple = sin(dSun * 4.5 - uTime * 3.5) * exp(-dSun * 0.6) * 0.45
+                                              + sin(dMoon * 5.5 - uTime * 4.5) * exp(-dMoon * 0.75) * 0.45;
+
+                        vec3 amber = vec3(0.98, 0.72, 0.22);
+                        vec3 cyan = vec3(0.22, 0.74, 0.97);
+                        vec3 emerald = vec3(0.20, 0.88, 0.65);
+
+                        float coreGlow = exp(-r * 0.42);
+                        vec3 col = mix(cyan, amber, clamp(coreGlow + wave * 0.32 + celestialRipple * 0.4, 0.0, 1.0));
+                        col = mix(col, emerald, clamp(inversionGlow * 1.15, 0.0, 1.0));
+
+                        float alpha = (0.12 + fineRings * 0.24 + spokes * 0.1 + coreGlow * 0.32 + inversionGlow * 0.75 + abs(celestialRipple) * 0.35) * edgeFade * uOpacity;
+                        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.94));
+                    }
+                `
+            });
+
+            inertiaPlaneGroup.add(new THREE.Mesh(discGeo, inertiaDiscMat));
+        }
+
+        // --- Dual Ring Magnets (Strict North = Blue, South = Red) ---
+        function createBicolorRingMagnet(majorRadius, tubeRadius, radialSegs, tubularSegs) {
+            const group = new THREE.Group();
+
+            const ringGeo = new THREE.TorusGeometry(majorRadius, tubeRadius, radialSegs, tubularSegs);
+            ringGeo.rotateX(Math.PI / 2);
+            const posAttr = ringGeo.attributes.position;
+            const colors = new Float32Array(posAttr.count * 3);
+
+            const blueCol = new THREE.Color(0x38bdf8);    // North = Blue
+            const redCol = new THREE.Color(0xef4444);     // South = Red
+            const neutralCol = new THREE.Color(0x1e293b); // Neutral separator band
+
+            for (let i = 0; i < posAttr.count; i++) {
+                const normY = posAttr.getY(i) / tubeRadius;
+                let c;
+                if (normY > 0.14) c = blueCol;
+                else if (normY < -0.14) c = redCol;
+                else c = neutralCol;
+
+                colors[i * 3] = c.r;
+                colors[i * 3 + 1] = c.g;
+                colors[i * 3 + 2] = c.b;
+            }
+            ringGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+            const mat = new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                metalness: 0.55,
+                roughness: 0.28,
+                emissive: 0x0f172a,
+                emissiveIntensity: 0.35
+            });
+            group.add(new THREE.Mesh(ringGeo, mat));
+
+            const northRim = new THREE.Mesh(
+                new THREE.TorusGeometry(majorRadius, tubeRadius * 0.24, 10, tubularSegs).rotateX(Math.PI / 2),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92 })
+            );
+            northRim.position.y = tubeRadius * 0.88;
+            group.add(northRim);
+
+            const southRim = new THREE.Mesh(
+                new THREE.TorusGeometry(majorRadius, tubeRadius * 0.24, 10, tubularSegs).rotateX(Math.PI / 2),
+                new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.92 })
+            );
+            southRim.position.y = -tubeRadius * 0.88;
+            group.add(southRim);
+
+            return group;
+        }
+
+        function buildDualRingMagnets() {
+            dualMagnetsGroup = new THREE.Group();
+            rootGroup.add(dualMagnetsGroup);
+
+            scene.add(new THREE.AmbientLight(0xcbd5e1, 1.35));
+            const dirLight1 = new THREE.DirectionalLight(0xffffff, 1.4);
+            dirLight1.position.set(6, 14, 10);
+            scene.add(dirLight1);
+            const dirLight2 = new THREE.DirectionalLight(0x94a3b8, 0.8);
+            dirLight2.position.set(-8, -10, -6);
+            scene.add(dirLight2);
+
+            innerMagnetContainer = createBicolorRingMagnet(INNER_RING_RADIUS, 0.16, 20, 64);
+            dualMagnetsGroup.add(innerMagnetContainer);
+
+            outerMagnetContainer = createBicolorRingMagnet(OUTER_RING_RADIUS, 0.20, 22, 96);
+            dualMagnetsGroup.add(outerMagnetContainer);
+
+            intersectionGroup = new THREE.Group();
+            rootGroup.add(intersectionGroup);
+
+            const nullRingGeo = new THREE.TorusGeometry(4.45, 0.036, 12, 96);
+            nullRingGeo.rotateX(Math.PI / 2);
+            intersectionRingMesh = new THREE.Mesh(nullRingGeo, new THREE.MeshBasicMaterial({
+                color: 0x34d399,
+                transparent: true,
+                opacity: 0.88,
+                blending: THREE.AdditiveBlending
+            }));
+            intersectionGroup.add(intersectionRingMesh);
+
+            const nodeGeo = new THREE.OctahedronGeometry(0.11, 0);
+            const nodeMat = new THREE.MeshBasicMaterial({
+                color: 0x6ee7b7,
+                transparent: true,
+                opacity: 0.92,
+                blending: THREE.AdditiveBlending
+            });
+            for (let i = 0; i < 16; i++) {
+                const node = new THREE.Mesh(nodeGeo, nodeMat);
+                intersectionGroup.add(node);
+                intersectionNodes.push(node);
+            }
+
+            bVectorGroup = new THREE.Group();
+            rootGroup.add(bVectorGroup);
+            buildMagneticVectorArrows();
+
+            collisionMarkersGroup = new THREE.Group();
+            rootGroup.add(collisionMarkersGroup);
+            for (let i = 0; i < 4; i++) {
+                const markerGroup = new THREE.Group();
+
+                const ringGeo = new THREE.TorusGeometry(0.28, 0.025, 10, 32);
+                const ringMat = new THREE.MeshBasicMaterial({
+                    color: 0xa855f7,
+                    transparent: true,
+                    opacity: 0.9,
+                    blending: THREE.AdditiveBlending
+                });
+                const ring = new THREE.Mesh(ringGeo, ringMat);
+                markerGroup.add(ring);
+
+                const coreSphere = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.09, 12, 12),
+                    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 })
+                );
+                markerGroup.add(coreSphere);
+
+                const arrowGeo = new THREE.ConeGeometry(0.06, 0.42, 8);
+                arrowGeo.translate(0, 0.21, 0);
+                const arrowIn = new THREE.Mesh(arrowGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+                const arrowOut = new THREE.Mesh(arrowGeo, new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+                markerGroup.add(arrowIn);
+                markerGroup.add(arrowOut);
+
+                collisionMarkersGroup.add(markerGroup);
+                collisionMarkers.push({ group: markerGroup, ring, ringMat, arrowIn, arrowOut });
+            }
+
+            forceArcsGroup = new THREE.Group();
+            rootGroup.add(forceArcsGroup);
+            for (let i = 0; i < 8; i++) {
+                const arcMat = new THREE.LineBasicMaterial({
+                    color: 0x38bdf8,
+                    transparent: true,
+                    opacity: 0.0,
+                    blending: THREE.AdditiveBlending
+                });
+                const arcGeo = new THREE.BufferGeometry().setFromPoints([
+                    new THREE.Vector3(),
+                    new THREE.Vector3(),
+                    new THREE.Vector3()
+                ]);
+                const line = new THREE.Line(arcGeo, arcMat);
+                forceArcsGroup.add(line);
+                forceArcMeshes.push(line);
+            }
+        }
+
+        function buildMagneticVectorArrows() {
+            while (bVectorGroup.children.length > 0) {
+                bVectorGroup.remove(bVectorGroup.children[0]);
+            }
+            bVectorArrows = [];
+
+            const radii = [1.6, 2.8, 3.8, 4.45, 5.4, 6.2];
+            const heights = [-2.2, -1.0, 0.0, 1.0, 2.2];
+            const azimuths = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2];
+
+            const coneGeo = new THREE.ConeGeometry(0.055, 0.22, 6);
+            coneGeo.translate(0, 0.11, 0);
+
+            azimuths.forEach(az => {
+                radii.forEach(r => {
+                    heights.forEach(y => {
+                        const pos = new THREE.Vector3(r * Math.cos(az), y, r * Math.sin(az));
+                        const mat = new THREE.MeshBasicMaterial({
+                            color: 0x38bdf8,
+                            transparent: true,
+                            opacity: 0.74,
+                            blending: THREE.AdditiveBlending
+                        });
+                        const arrow = new THREE.Mesh(coneGeo, mat);
+                        arrow.position.copy(pos);
+                        bVectorGroup.add(arrow);
+                        bVectorArrows.push({ mesh: arrow, pos });
+                    });
+                });
+            });
+        }
+
+        function syncMagnetStateTo3D(immediate = false) {
+            if (immediate) {
+                state.innerY = state.targetY;
+                state.innerTiltDeg = state.targetTiltDeg;
+            }
+
+            rebuildInnerBiotSavartLoop();
+
+            const tiltRad = (state.innerTiltDeg * Math.PI) / 180;
+            const flipRad = state.innerPolarity > 0 ? 0 : Math.PI;
+
+            innerMagnetContainer.position.set(0, state.innerY, 0);
+            innerMagnetContainer.rotation.set(flipRad, 0, tiltRad);
+
+            computeMagnetPhysicsAndWarnings();
+            rebuildFluxLines();
+
+            const nullR = physicsMetrics.nullRadius;
+            if (inertiaDiscMat) {
+                inertiaDiscMat.uniforms.uNullRadius.value = nullR;
+            }
+            if (intersectionRingMesh) {
+                const scaleRatio = nullR / 4.45;
+                intersectionRingMesh.scale.set(scaleRatio, scaleRatio, 1);
+            }
+            intersectionNodes.forEach((node, idx) => {
+                const a = (idx / intersectionNodes.length) * Math.PI * 2;
+                node.position.set(nullR * Math.cos(a), 0, nullR * Math.sin(a));
+            });
+
+            const zones = physicsMetrics.zones || [];
+            const upVec = new THREE.Vector3(0, 1, 0);
+            calloutAnchors = [];
+
+            const innerPoleCalloutPos = new THREE.Vector3(
+                -Math.sin(tiltRad) * 0.45 * state.innerPolarity,
+                state.innerY + Math.cos(tiltRad) * 0.45 * state.innerPolarity,
+                0
+            );
+            calloutAnchors.push({
+                pos: innerPoleCalloutPos,
+                title: state.innerPolarity > 0 ? 'INNER RING: NORTH (BLUE)' : 'INNER RING: SOUTH (RED)',
+                detail: `Height y=${state.innerY.toFixed(1)} · Tilt ${Math.round(state.innerTiltDeg)}°`,
+                type: 'magnet'
+            });
+
+            collisionMarkers.forEach((m, idx) => {
+                if (!state.showIntersection || idx >= zones.length) {
+                    m.group.visible = false;
+                    return;
+                }
+                const z = zones[idx];
+                m.group.visible = true;
+                m.group.position.copy(z.pos);
+
+                const colHex = z.type === 'NULL'
+                    ? 0x34d399
+                    : (z.type === 'COLLISION' ? 0xef4444 : (z.type === 'SHEAR' ? 0xa855f7 : 0x38bdf8));
+                m.ringMat.color.setHex(colHex);
+
+                if (z.bIn.lengthSq() > 1e-6) {
+                    m.arrowIn.visible = true;
+                    m.arrowIn.quaternion.setFromUnitVectors(upVec, z.bIn.clone().normalize());
+                } else {
+                    m.arrowIn.visible = false;
+                }
+
+                if (z.bOut.lengthSq() > 1e-6) {
+                    m.arrowOut.visible = true;
+                    m.arrowOut.quaternion.setFromUnitVectors(upVec, z.bOut.clone().normalize());
+                } else {
+                    m.arrowOut.visible = false;
+                }
+
+                calloutAnchors.push({
+                    pos: z.pos.clone(),
+                    title: z.title,
+                    detail: z.detail,
+                    type: z.type
+                });
+            });
+
+            const B = new THREE.Vector3();
+            bVectorArrows.forEach(item => {
+                evaluateTotalMagneticField(item.pos, B);
+                const mag = B.length();
+                if (mag > 1e-5) {
+                    B.normalize();
+                    item.mesh.quaternion.setFromUnitVectors(upVec, B);
+                    if (Math.abs(B.y) < 0.16) {
+                        item.mesh.material.color.setHex(0x34d399);
+                    } else if (B.y > 0) {
+                        item.mesh.material.color.setHex(0x38bdf8);
+                    } else {
+                        item.mesh.material.color.setHex(0xef4444);
+                    }
+                    const s = THREE.MathUtils.clamp(0.65 + mag * 0.24, 0.55, 1.45);
+                    item.mesh.scale.set(s, s, s);
+                }
+            });
+
+            updateForceAndTorqueArcs(tiltRad);
+        }
+
+        function updateForceAndTorqueArcs(tiltRad) {
+            const regime = physicsMetrics.regime;
+            const showArcs = state.showMagnets && regime !== 'EQUILIBRIUM';
+            const arcColor = regime === 'SNAP'
+                ? 0x38bdf8
+                : (regime === 'REPEL' ? 0xef4444 : 0xfbbf24);
+
+            forceArcMeshes.forEach((line, idx) => {
+                if (!showArcs) {
+                    line.material.opacity = 0;
+                    return;
+                }
+                line.material.color.setHex(arcColor);
+                line.material.opacity = 0.65;
+
+                const az = (idx / forceArcMeshes.length) * Math.PI * 2;
+                const lx = INNER_RING_RADIUS * Math.cos(az);
+                const lz = INNER_RING_RADIUS * Math.sin(az);
+                const pStart = new THREE.Vector3(
+                    lx * Math.cos(tiltRad),
+                    state.innerY + lx * Math.sin(tiltRad),
+                    lz
+                );
+                const pEnd = new THREE.Vector3(
+                    OUTER_RING_RADIUS * Math.cos(az),
+                    0,
+                    OUTER_RING_RADIUS * Math.sin(az)
+                );
+
+                const pMid = pStart.clone().lerp(pEnd, 0.5);
+                if (regime === 'REPEL') {
+                    pMid.y += (state.innerY >= 0 ? 1.15 : -1.15);
+                    pMid.x *= 0.82;
+                    pMid.z *= 0.82;
+                } else if (regime === 'TORQUE') {
+                    pMid.y += Math.cos(az) * 1.3;
+                } else {
+                    pMid.y *= 0.65;
+                }
+
+                const curve = new THREE.QuadraticBezierCurve3(pStart, pMid, pEnd);
+                line.geometry.setFromPoints(curve.getPoints(16));
+            });
+        }
+
+        // --- Real Astronomical Sun Analemma & Moon Phases ---
+        function buildCelestialEphemerisSystem() {
+            celestialGroup = new THREE.Group();
+            rootGroup.add(celestialGroup);
+
+            const analemmaPts = [];
+            const tmpPos = new THREE.Vector3();
+            for (let d = 0; d <= 365; d += 2) {
+                const eph = computeAstronomicalEphemeris(d);
+                evaluateSunAnalemmaPos(eph.eotMinutes, eph.solarDeclRad, tmpPos);
+                analemmaPts.push(tmpPos.clone());
+            }
+            sunAnalemmaLine = new THREE.LineLoop(
+                new THREE.BufferGeometry().setFromPoints(analemmaPts),
+                new THREE.LineBasicMaterial({
+                    color: 0xfbbf24,
+                    transparent: true,
+                    opacity: 0.65,
+                    blending: THREE.AdditiveBlending
+                })
+            );
+            celestialGroup.add(sunAnalemmaLine);
+
+            sunGroup = new THREE.Group();
+            celestialGroup.add(sunGroup);
+
+            sunGroup.add(new THREE.Mesh(
+                new THREE.SphereGeometry(0.24, 24, 24),
+                new THREE.MeshBasicMaterial({ color: 0xfef08a })
+            ));
+            const sunHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+                map: createRadialGlowTexture('rgba(254,240,138,1)', 'rgba(251,191,36,0.6)', 'rgba(245,158,11,0)'),
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            }));
+            sunHalo.scale.set(1.85, 1.85, 1);
+            sunGroup.add(sunHalo);
+
+            const moonOrbitPts = [];
+            const moonR = 3.25;
+            for (let i = 0; i <= 96; i++) {
+                const a = (i / 96) * Math.PI * 2;
+                moonOrbitPts.push(new THREE.Vector3(moonR * Math.cos(a), 0, moonR * Math.sin(a)));
+            }
+            moonOrbitLine = new THREE.LineLoop(
+                new THREE.BufferGeometry().setFromPoints(moonOrbitPts),
+                new THREE.LineBasicMaterial({
+                    color: 0x38bdf8,
+                    transparent: true,
+                    opacity: 0.25,
+                    blending: THREE.AdditiveBlending
+                })
+            );
+            celestialGroup.add(moonOrbitLine);
+
+            moonGroup = new THREE.Group();
+            celestialGroup.add(moonGroup);
+
+            moonMat = new THREE.ShaderMaterial({
+                uniforms: {
+                    uSunDir: { value: new THREE.Vector3(1, 0, 0) }
+                },
+                vertexShader: `
+                    varying vec3 vNormalWorld;
+                    void main() {
+                        vNormalWorld = normalize(mat3(modelMatrix) * normal);
+                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    }
+                `,
+                fragmentShader: `
+                    uniform vec3 uSunDir;
+                    varying vec3 vNormalWorld;
+                    void main() {
+                        float ndotl = dot(normalize(vNormalWorld), normalize(uSunDir));
+                        float lit = smoothstep(-0.12, 0.25, ndotl);
+                        vec3 darkSide = vec3(0.05, 0.08, 0.14);
+                        vec3 litSide = vec3(0.92, 0.94, 0.98);
+                        gl_FragColor = vec4(mix(darkSide, litSide, lit), 1.0);
+                    }
+                `
+            });
+            moonGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 24), moonMat));
+
+            moonRingsGroup = new THREE.Group();
+            moonGroup.add(moonRingsGroup);
+            const mRingGeo = new THREE.TorusGeometry(0.30, 0.012, 8, 36);
+            mRingGeo.rotateX(Math.PI / 2);
+            moonRingsGroup.add(new THREE.Mesh(
+                mRingGeo,
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending })
+            ));
+        }
+
+        function rebuildSunAnalemmaCurve() {
+            if (!sunAnalemmaLine) return;
+            const pts = [];
+            const tmp = new THREE.Vector3();
+            for (let d = 0; d <= 365; d += 2) {
+                const eph = computeAstronomicalEphemeris(d);
+                evaluateSunAnalemmaPos(eph.eotMinutes, eph.solarDeclRad, tmp);
+                pts.push(tmp.clone());
+            }
+            sunAnalemmaLine.geometry.setFromPoints(pts);
+        }
+
+        function buildToroidLattice() {
+            if (torusLatticeMesh) {
+                rootGroup.remove(torusLatticeMesh);
+                torusLatticeMesh.geometry.dispose();
+                torusLatticeMesh.material.dispose();
+                torusLatticeMesh = null;
+            }
+
+            const uSteps = 44;
+            const vSteps = 28;
+            const positions = [];
+            const pA = new THREE.Vector3();
+            const pB = new THREE.Vector3();
+
+            for (let iv = 0; iv < vSteps; iv++) {
+                const v = (iv / vSteps) * Math.PI * 2;
+                for (let iu = 0; iu < uSteps; iu++) {
+                    const u1 = (iu / uSteps) * Math.PI * 2;
+                    const u2 = ((iu + 1) / uSteps) * Math.PI * 2;
+                    evaluateFieldPoint(u1, v, 0.98, state.pinch, state.twist, pA);
+                    evaluateFieldPoint(u2, v, 0.98, state.pinch, state.twist, pB);
+                    positions.push(pA.x, pA.y, pA.z, pB.x, pB.y, pB.z);
+                }
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            torusLatticeMesh = new THREE.LineSegments(
+                geo,
+                new THREE.LineBasicMaterial({
+                    color: 0x38bdf8,
+                    transparent: true,
+                    opacity: 0.14,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                })
+            );
+            torusLatticeMesh.visible = state.showTorusWire;
+            rootGroup.add(torusLatticeMesh);
+        }
+
+        // --- True 3D Biot-Savart RK4 Flux Emission from Both Ring Magnets ---
+        function rebuildFluxLines() {
+            const disposeGroup = (grp) => {
+                while (grp.children.length > 0) {
+                    const c = grp.children[0];
+                    if (c.geometry) c.geometry.dispose();
+                    if (c.material) c.material.dispose();
+                    grp.remove(c);
+                }
+            };
+
+            disposeGroup(innerFluxGroup);
+            disposeGroup(outerFluxGroup);
+            disposeGroup(fluxPulsesGroup);
+            pulseMeshes = [];
+            activeTracedCurves = [];
+
+            const count = state.lineCount;
+            const radius = state.lineThickness;
+            const tiltRad = (state.innerTiltDeg * Math.PI) / 180;
+            const cosT = Math.cos(tiltRad);
+            const sinT = Math.sin(tiltRad);
+
+            const pulseGeo = new THREE.SphereGeometry(Math.max(radius * 2.3, 0.055), 8, 8);
+
+            const buildPolarityGradientTube = (curve, tubularSegs, tubeRadius, radialSegs, opacity, sourceTag) => {
+                const geo = new THREE.TubeGeometry(curve, tubularSegs, tubeRadius, radialSegs, false);
+                const posAttr = geo.attributes.position;
+                const colors = new Float32Array(posAttr.count * 3);
+
+                const colNorth = sourceTag === 'INNER' ? new THREE.Color(0x38bdf8) : new THREE.Color(0x0ea5e9);
+                const colMid = sourceTag === 'INNER' ? new THREE.Color(0xa855f7) : new THREE.Color(0xfbbf24);
+                const colSouth = new THREE.Color(0xef4444);
+                const tmpCol = new THREE.Color();
+
+                const ringVerts = radialSegs + 1;
+                for (let i = 0; i <= tubularSegs; i++) {
+                    const t = i / tubularSegs;
+                    if (t < 0.5) {
+                        tmpCol.copy(colNorth).lerp(colMid, t * 2.0);
+                    } else {
+                        tmpCol.copy(colMid).lerp(colSouth, (t - 0.5) * 2.0);
+                    }
+                    for (let j = 0; j < ringVerts; j++) {
+                        const idx = (i * ringVerts + j) * 3;
+                        colors[idx] = tmpCol.r;
+                        colors[idx + 1] = tmpCol.g;
+                        colors[idx + 2] = tmpCol.b;
+                    }
+                }
+                geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+                const mat = new THREE.MeshBasicMaterial({
+                    vertexColors: true,
+                    transparent: true,
+                    opacity,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                });
+                return new THREE.Mesh(geo, mat);
+            };
+
+            // 1. Emit flux lines from the Inner Ring Magnet
+            const innerSeeds = Math.max(8, count);
+            for (let i = 0; i < innerSeeds; i++) {
+                const az = (i / innerSeeds) * Math.PI * 2;
+                const seedR = INNER_RING_RADIUS * (i % 2 === 0 ? 0.58 : 1.24);
+                const lx = seedR * Math.cos(az);
+                const lz = seedR * Math.sin(az);
+                const seedPos = new THREE.Vector3(
+                    lx * cosT,
+                    state.innerY + lx * sinT,
+                    lz
+                );
+
+                const pts = traceFullBidirectionalFieldLine(seedPos, 0.22, 54);
+                if (pts.length >= 4) {
+                    const curve = new THREE.CatmullRomCurve3(pts);
+                    activeTracedCurves.push({ curve, source: 'INNER' });
+
+                    const mesh = buildPolarityGradientTube(curve, 56, radius * 1.05, 6, 0.72, 'INNER');
+                    innerFluxGroup.add(mesh);
+
+                    for (let p = 0; p < 2; p++) {
+                        const pulse = new THREE.Mesh(pulseGeo, new THREE.MeshBasicMaterial({
+                            color: 0x7dd3fc,
+                            transparent: true,
+                            opacity: 0.95,
+                            blending: THREE.AdditiveBlending
+                        }));
+                        fluxPulsesGroup.add(pulse);
+                        pulseMeshes.push({
+                            mesh: pulse,
+                            curve,
+                            source: 'INNER',
+                            basePhase: (i / innerSeeds + p * 0.5) % 1.0,
+                            phase: (i / innerSeeds + p * 0.5) % 1.0,
+                            speedMult: 1.25
+                        });
+                    }
+                }
+            }
+
+            // 2. Emit flux lines from the Outer Ring Magnet
+            const outerSeeds = Math.max(8, Math.floor(count * 0.85));
+            for (let i = 0; i < outerSeeds; i++) {
+                const az = (i / outerSeeds) * Math.PI * 2 + (Math.PI / outerSeeds);
+                const seedR = OUTER_RING_RADIUS * (i % 2 === 0 ? 0.86 : 1.08);
+                const seedPos = new THREE.Vector3(
+                    seedR * Math.cos(az),
+                    0.0,
+                    seedR * Math.sin(az)
+                );
+
+                const pts = traceFullBidirectionalFieldLine(seedPos, 0.28, 56);
+                if (pts.length >= 4) {
+                    const curve = new THREE.CatmullRomCurve3(pts);
+                    activeTracedCurves.push({ curve, source: 'OUTER' });
+
+                    const mesh = buildPolarityGradientTube(curve, 56, radius * 0.92, 6, 0.52, 'OUTER');
+                    outerFluxGroup.add(mesh);
+
+                    const pulse = new THREE.Mesh(pulseGeo, new THREE.MeshBasicMaterial({
+                        color: 0xfde68a,
+                        transparent: true,
+                        opacity: 0.9,
+                        blending: THREE.AdditiveBlending
+                    }));
+                    fluxPulsesGroup.add(pulse);
+                    pulseMeshes.push({
+                        mesh: pulse,
+                        curve,
+                        source: 'OUTER',
+                        basePhase: (i / outerSeeds) % 1.0,
+                        phase: (i / outerSeeds) % 1.0,
+                        speedMult: 0.95
+                    });
+                }
+            }
+
+            innerFluxGroup.visible = state.showLines && state.showInnerFlux;
+            outerFluxGroup.visible = state.showLines && state.showOuterFlux;
+            fluxPulsesGroup.visible = state.showLines;
+        }
+
+        function rebuildFluxParticles() {
+            if (fluxPoints) {
+                rootGroup.remove(fluxPoints);
+                fluxPoints.geometry.dispose();
+                fluxPoints.material.dispose();
+            }
+
+            const count = state.dotCount;
+            const positions = new Float32Array(count * 3);
+            const colors = new Float32Array(count * 3);
+            particleData = [];
+
+            for (let i = 0; i < count; i++) {
+                const curveIdx = activeTracedCurves.length > 0 ? (i % activeTracedCurves.length) : 0;
+                const t = Math.random();
+                const speed = 0.72 + Math.random() * 0.56;
+                const phaseOffset = Math.random() * Math.PI * 2;
+                const jitterR = (Math.random() - 0.5) * 0.24;
+                const jitterAngle = Math.random() * Math.PI * 2;
+
+                particleData.push({
+                    curveIdx,
+                    t,
+                    baseT: t,
+                    speed,
+                    phaseOffset,
+                    jitterX: Math.cos(jitterAngle) * jitterR,
+                    jitterY: (Math.random() - 0.5) * 0.18,
+                    jitterZ: Math.sin(jitterAngle) * jitterR
+                });
+
+                positions[i * 3] = 0;
+                positions[i * 3 + 1] = 0;
+                positions[i * 3 + 2] = 0;
+
+                colors[i * 3] = 0.22;
+                colors[i * 3 + 1] = 0.74;
+                colors[i * 3 + 2] = 0.97;
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+            fluxPoints = new THREE.Points(geo, new THREE.PointsMaterial({
+                size: state.dotSize,
+                map: createRadialGlowTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0.6)', 'rgba(255,255,255,0)'),
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.94,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            }));
+            fluxPoints.visible = state.showDots;
+            rootGroup.add(fluxPoints);
+        }
+
+        function updateProjectedWorldCallouts() {
+            const container = document.getElementById('world-callouts-layer');
+            if (!container) return;
+
+            if (!state.showCallouts || !state.showIntersection || calloutAnchors.length === 0) {
+                container.innerHTML = '';
+                return;
+            }
+
+            while (container.children.length > calloutAnchors.length) {
+                container.removeChild(container.lastChild);
+            }
+            while (container.children.length < calloutAnchors.length) {
+                const el = document.createElement('div');
+                el.className = 'world-callout px-2.5 py-1 rounded-lg text-[10px] backdrop-blur-md border shadow-lg';
+                container.appendChild(el);
+            }
+
+            const proj = new THREE.Vector3();
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+
+            calloutAnchors.forEach((item, idx) => {
+                const el = container.children[idx];
+                proj.copy(item.pos).project(camera);
+
+                if (proj.z > 1.0 || proj.z < -1.0) {
+                    el.style.opacity = '0';
+                    return;
+                }
+
+                const sx = (proj.x * 0.5 + 0.5) * w;
+                const sy = (-proj.y * 0.5 + 0.5) * h - 14;
+
+                el.style.left = `${sx}px`;
+                el.style.top = `${sy}px`;
+                el.style.opacity = '0.95';
+
+                let borderStyle = 'bg-slate-950/80 border-emerald-400/60 text-emerald-200';
+                let titleColor = 'text-emerald-300';
+                if (item.type === 'COLLISION') {
+                    borderStyle = 'bg-slate-950/85 border-red-500/70 text-red-200';
+                    titleColor = 'text-red-300';
+                } else if (item.type === 'SHEAR') {
+                    borderStyle = 'bg-slate-950/85 border-purple-400/70 text-purple-200';
+                    titleColor = 'text-purple-300';
+                } else if (item.type === 'BRIDGE' || item.type === 'magnet') {
+                    borderStyle = 'bg-slate-950/85 border-sky-400/70 text-sky-200';
+                    titleColor = 'text-sky-300';
+                }
+
+                el.className = `world-callout px-2.5 py-1 rounded-lg text-[10px] backdrop-blur-md border shadow-lg ${borderStyle}`;
+                el.innerHTML = `<div class="font-bold mono leading-tight ${titleColor}">${item.title}</div><div class="text-[9px] text-slate-300 leading-tight">${item.detail}</div>`;
+            });
+        }
+
+        // --- Main Animation Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min(clock.getDelta(), 0.05);
+            simTime += dt;
+
+            const lerpRate = Math.min(1.0, dt * 6.5);
+            const dY = state.targetY - state.innerY;
+            const dTilt = state.targetTiltDeg - state.innerTiltDeg;
+            if (Math.abs(dY) > 0.001 || Math.abs(dTilt) > 0.01) {
+                state.innerY += dY * lerpRate;
+                state.innerTiltDeg += dTilt * lerpRate;
+
+                document.getElementById('ctrl-mag-y').value = state.innerY.toFixed(2);
+                document.getElementById('val-mag-y').textContent = (state.innerY >= 0 ? '+' : '') + state.innerY.toFixed(2);
+                document.getElementById('ctrl-mag-tilt').value = Math.round(state.innerTiltDeg);
+                document.getElementById('val-mag-tilt').textContent = `${Math.round(state.innerTiltDeg)}°`;
+
+                syncMagnetStateTo3D(false);
+            }
+
+            const omegaAC = state.acFreq * Math.PI * 2;
+            const acSin = Math.sin(simTime * omegaAC);
+            const acCos = Math.cos(simTime * omegaAC);
+
+            if (state.showLines && pulseMeshes.length > 0) {
+                for (let i = 0; i < pulseMeshes.length; i++) {
+                    const item = pulseMeshes[i];
+                    const visibleBySource = item.source === 'INNER' ? state.showInnerFlux : state.showOuterFlux;
+                    item.mesh.visible = visibleBySource;
+                    if (!visibleBySource) continue;
+
+                    if (state.currentMode === 'DC') {
+                        item.phase = (item.phase + dt * 0.24 * state.fluxSpeed * item.speedMult) % 1.0;
+                        item.mesh.material.color.setHex(item.source === 'INNER' ? 0x7dd3fc : 0xfde68a);
+                    } else if (state.currentMode === 'AC') {
+                        const excursion = (state.acAmp / (Math.PI * 2)) * Math.sin(simTime * omegaAC + item.basePhase * Math.PI * 4);
+                        item.phase = (((item.basePhase + excursion) % 1.0) + 1.0) % 1.0;
+                        const halfCycle = Math.cos(simTime * omegaAC + item.basePhase * Math.PI * 4);
+                        item.mesh.material.color.setHex(halfCycle >= 0 ? 0x38bdf8 : 0xef4444);
+                    } else {
+                        item.basePhase = (item.basePhase + dt * 0.16 * state.fluxSpeed * item.speedMult) % 1.0;
+                        const ripple = (state.acAmp * 0.5 / (Math.PI * 2)) * Math.sin(simTime * omegaAC + item.basePhase * Math.PI * 6);
+                        item.phase = (((item.basePhase + ripple) % 1.0) + 1.0) % 1.0;
+                        item.mesh.material.color.setHex(acSin >= 0 ? 0x38bdf8 : 0x34d399);
+                    }
+                    item.curve.getPoint(item.phase, item.mesh.position);
+                }
+            }
+
+            if (state.showDots && fluxPoints && activeTracedCurves.length > 0) {
+                const posAttr = fluxPoints.geometry.attributes.position;
+                const colAttr = fluxPoints.geometry.attributes.color;
+                const posArr = posAttr.array;
+                const colArr = colAttr.array;
+                const tmp = new THREE.Vector3();
+                const B_local = new THREE.Vector3();
+
+                for (let i = 0; i < particleData.length; i++) {
+                    const p = particleData[i];
+                    const entry = activeTracedCurves[p.curveIdx % activeTracedCurves.length];
+                    const curve = entry.curve;
+
+                    curve.getPoint(p.t, tmp);
+                    evaluateTotalMagneticField(tmp, B_local);
+                    const bMag = B_local.length();
+
+                    let accelFactor = 1.0;
+                    const distToInner = Math.sqrt(tmp.x * tmp.x + Math.pow(tmp.y - state.innerY, 2) + tmp.z * tmp.z);
+
+                    if (physicsMetrics.regime === 'SNAP') {
+                        accelFactor = 1.0 + Math.min(1.8, bMag * 0.48 + 1.3 / (distToInner + 0.5));
+                    } else if (physicsMetrics.regime === 'REPEL') {
+                        const barrierProximity = Math.exp(-distToInner * 0.52);
+                        accelFactor = Math.max(0.20, 1.0 - barrierProximity * 0.75);
+                    } else if (physicsMetrics.regime === 'TORQUE') {
+                        accelFactor = 1.0 + Math.min(1.2, bMag * 0.35);
+                    }
+
+                    let activeT = p.t;
+                    let polaritySignal = 0;
+
+                    if (state.currentMode === 'DC') {
+                        p.t = (p.t + dt * 0.22 * state.fluxSpeed * p.speed * accelFactor) % 1.0;
+                        activeT = p.t;
+                        polaritySignal = Math.sin(activeT * Math.PI);
+                    } else if (state.currentMode === 'AC') {
+                        const wave = Math.sin(simTime * omegaAC + p.baseT * Math.PI * 4);
+                        activeT = (((p.baseT + state.acAmp * 0.22 * accelFactor * wave) % 1.0) + 1.0) % 1.0;
+                        polaritySignal = wave;
+                    } else {
+                        p.t = (p.t + dt * 0.16 * state.fluxSpeed * p.speed * accelFactor) % 1.0;
+                        const ripple = Math.sin(simTime * omegaAC + p.phaseOffset);
+                        activeT = (((p.t + state.acAmp * 0.14 * ripple) % 1.0) + 1.0) % 1.0;
+                        polaritySignal = ripple;
+                    }
+
+                    curve.getPoint(activeT, tmp);
+                    posArr[i * 3] = tmp.x + p.jitterX;
+                    posArr[i * 3 + 1] = tmp.y + p.jitterY;
+                    posArr[i * 3 + 2] = tmp.z + p.jitterZ;
+
+                    const heat = THREE.MathUtils.clamp((accelFactor - 1.0) * 0.65, 0, 0.78);
+                    if (state.currentMode === 'DC') {
+                        const isNorth = B_local.y >= 0;
+                        if (isNorth) {
+                            colArr[i * 3] = 0.22 + heat;
+                            colArr[i * 3 + 1] = 0.74 + heat * 0.25;
+                            colArr[i * 3 + 2] = 0.98;
+                        } else {
+                            colArr[i * 3] = 0.96;
+                            colArr[i * 3 + 1] = 0.28 + heat * 0.65;
+                            colArr[i * 3 + 2] = 0.28 + heat * 0.65;
+                        }
+                    } else {
+                        const posHalf = Math.max(0, polaritySignal);
+                        const negHalf = Math.max(0, -polaritySignal);
+                        colArr[i * 3] = Math.min(1, 0.22 + negHalf * 0.74 + heat);
+                        colArr[i * 3 + 1] = Math.min(1, 0.32 + posHalf * 0.45 + heat);
+                        colArr[i * 3 + 2] = Math.min(1, 0.28 + posHalf * 0.70 + heat);
+                    }
+                }
+                posAttr.needsUpdate = true;
+                colAttr.needsUpdate = true;
+            }
+
+            if (state.timeSpeed > 0) {
+                state.dayOfYear = (state.dayOfYear + dt * (state.timeSpeed * 0.22)) % 365.25;
+                const daySlider = document.getElementById('ctrl-day-of-year');
+                if (daySlider) daySlider.value = state.dayOfYear.toFixed(2);
+            }
+
+            const eph = computeAstronomicalEphemeris(state.dayOfYear);
+
+            const sunPos = new THREE.Vector3();
+            evaluateSunAnalemmaPos(eph.eotMinutes, eph.solarDeclRad, sunPos);
+            if (sunGroup) sunGroup.position.copy(sunPos);
+
+            const sunAzimuth = Math.atan2(sunPos.z, sunPos.x);
+            const moonAzimuth = sunAzimuth + eph.lunarPhaseAngle;
+            const moonR = 3.25 / Math.pow(state.pinch, 0.15);
+            const moonPos = new THREE.Vector3(
+                moonR * Math.cos(moonAzimuth),
+                Math.sin(eph.lunarLatRad) * 6.5,
+                moonR * Math.sin(moonAzimuth)
+            );
+            if (moonGroup) {
+                moonGroup.position.copy(moonPos);
+                if (moonRingsGroup) {
+                    moonRingsGroup.rotation.y += dt * 2.2;
+                    moonRingsGroup.rotation.x += dt * 1.1;
+                }
+            }
+            if (moonMat) {
+                moonMat.uniforms.uSunDir.value.copy(sunPos.clone().sub(moonPos).normalize());
+            }
+
+            document.getElementById('hud-date').textContent = eph.dateStr;
+            const declSign = eph.solarDeclDeg >= 0 ? '+' : '';
+            const eotSign = eph.eotMinutes >= 0 ? '+' : '';
+            document.getElementById('hud-solar').textContent = `${declSign}${eph.solarDeclDeg.toFixed(1)}° / ${eotSign}${eph.eotMinutes.toFixed(1)}m`;
+            document.getElementById('hud-lunar').textContent = `${eph.lunarPhaseName} ${Math.round(eph.lunarIllum * 100)}%`;
+            document.getElementById('val-day-of-year').textContent = `Day ${Math.floor(eph.day)} (${eph.dateStr.split(',')[0]})`;
+
+            if (inertiaDiscMat) {
+                inertiaDiscMat.uniforms.uTime.value = simTime;
+                inertiaDiscMat.uniforms.uOpacity.value = state.planeOpacity;
+                inertiaDiscMat.uniforms.uPinch.value = state.pinch;
+                inertiaDiscMat.uniforms.uACPhase.value = simTime * omegaAC;
+                inertiaDiscMat.uniforms.uIsAC.value = state.currentMode === 'DC' ? 0.0 : 1.0;
+                inertiaDiscMat.uniforms.uSunPos.value.copy(sunPos);
+                inertiaDiscMat.uniforms.uMoonPos.value.copy(moonPos);
+            }
+
+            if (state.showIntersection && intersectionNodes.length > 0) {
+                const pulse = 1.0 + 0.25 * (state.currentMode === 'DC' ? Math.sin(simTime * 3.0) : acCos);
+                intersectionNodes.forEach(n => n.scale.set(pulse, pulse, pulse));
+                collisionMarkers.forEach(m => {
+                    if (m.group.visible) {
+                        m.ring.rotation.z += dt * 2.5;
+                        m.ring.rotation.x += dt * 1.4;
+                    }
+                });
+            }
+
+            controls.update();
+            updateProjectedWorldCallouts();
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- UI Wiring ---
+        function setupUI() {
+            const panel = document.getElementById('control-panel');
+            const toggleBtn = document.getElementById('toggle-panel-btn');
+            const toggleLabel = document.getElementById('toggle-panel-label');
+            let panelOpen = window.innerWidth >= 640;
+
+            function syncPanelState() {
+                if (panelOpen) {
+                    panel.classList.remove('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+                    toggleLabel.textContent = 'Hide';
+                } else {
+                    panel.classList.add('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+                    toggleLabel.textContent = 'Controls';
+                }
+            }
+            syncPanelState();
+
+            toggleBtn.addEventListener('click', () => {
+                panelOpen = !panelOpen;
+                syncPanelState();
+            });
+
+            document.querySelectorAll('.mag-state-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const preset = btn.getAttribute('data-mag-state');
+                    state.magnetPreset = preset;
+
+                    document.querySelectorAll('.mag-state-btn').forEach(b => {
+                        b.className = 'mag-state-btn py-1.5 px-1 rounded-lg text-[10px] font-semibold bg-slate-800/80 text-slate-300 border border-slate-700 hover:bg-slate-700/80 transition cursor-pointer';
+                    });
+                    btn.className = 'mag-state-btn pill-active py-1.5 px-1 rounded-lg text-[10px] font-semibold border transition cursor-pointer';
+
+                    if (preset === 'COPLANAR') {
+                        state.targetY = 0.0;
+                        state.targetTiltDeg = 0;
+                    } else if (preset === 'ABOVE') {
+                        state.targetY = 4.20;
+                        state.targetTiltDeg = 0;
+                    } else if (preset === 'TILTED') {
+                        state.targetY = 1.80;
+                        state.targetTiltDeg = 90;
+                    }
+                });
+            });
+
+            const flipBtn = document.getElementById('btn-flip-polarity');
+            const polarityLabel = document.getElementById('polarity-label-text');
+            flipBtn.addEventListener('click', () => {
+                state.innerPolarity *= -1;
+                const dot = flipBtn.querySelector('span span');
+                if (state.innerPolarity > 0) {
+                    dot.className = 'w-2.5 h-2.5 rounded-full bg-sky-400 inline-block';
+                    polarityLabel.textContent = 'Inner: N↑ Blue / S↓ Red (Parallel)';
+                } else {
+                    dot.className = 'w-2.5 h-2.5 rounded-full bg-red-500 inline-block';
+                    polarityLabel.textContent = 'Inner: S↑ Red / N↓ Blue (Flipped)';
+                }
+                syncMagnetStateTo3D(false);
+            });
+
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.currentMode = btn.getAttribute('data-mode');
+                    document.querySelectorAll('.mode-btn').forEach(b => {
+                        b.className = 'mode-btn py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800/70 text-slate-300 border border-slate-700 hover:bg-slate-700/70 transition cursor-pointer';
+                    });
+                    btn.className = 'mode-btn pill-active py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer';
+                });
+            });
+
+            const cameraViews = {
+                overview: { pos: [2.4, 5.6, 14.2], target: [0, 0, 0] },
+                equator: { pos: [0.0, 1.45, 9.2], target: [3.6, 0, 0] },
+                innerMagnet: { pos: [0.4, 6.4, 5.6], target: [0, 2.2, 0] },
+                analemma: { pos: [7.8, 3.2, 6.4], target: [3.2, 0.5, 0] }
+            };
+
+            document.querySelectorAll('.cam-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const key = btn.getAttribute('data-cam');
+                    const view = cameraViews[key];
+                    if (!view) return;
+
+                    document.querySelectorAll('.cam-btn').forEach(b => {
+                        b.className = 'cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800/70 text-slate-300 border border-slate-700/60 hover:bg-slate-700/70 transition cursor-pointer text-left truncate';
+                    });
+                    btn.className = 'cam-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-sky-500/20 text-sky-200 border border-sky-400/40 hover:bg-sky-500/30 transition cursor-pointer text-left truncate';
+
+                    camera.position.set(...view.pos);
+                    controls.target.set(...view.target);
+                    controls.update();
+                });
+            });
+
+            const bindSlider = (id, valId, formatter, onChange) => {
+                const el = document.getElementById(id);
+                const valEl = valId ? document.getElementById(valId) : null;
+                el.addEventListener('input', (e) => {
+                    const v = parseFloat(e.target.value);
+                    if (valEl && formatter) valEl.textContent = formatter(v);
+                    onChange(v);
+                });
+            };
+
+            bindSlider('ctrl-mag-y', 'val-mag-y', v => (v >= 0 ? '+' : '') + v.toFixed(2), v => {
+                state.targetY = v;
+                state.innerY = v;
+                syncMagnetStateTo3D(true);
+            });
+            bindSlider('ctrl-mag-tilt', 'val-mag-tilt', v => `${Math.round(v)}°`, v => {
+                state.targetTiltDeg = v;
+                state.innerTiltDeg = v;
+                syncMagnetStateTo3D(true);
+            });
+            bindSlider('ctrl-north-mag', 'val-north-mag', v => v.toFixed(2) + ' T', v => {
+                state.northMagStrength = v;
+                syncMagnetStateTo3D(false);
+            });
+            bindSlider('ctrl-outer-mag', 'val-outer-mag', v => v.toFixed(2) + ' T', v => {
+                state.outerMagStrength = v;
+                syncMagnetStateTo3D(false);
+            });
+
+            bindSlider('ctrl-flux-speed', 'val-flux-speed', v => v.toFixed(2) + 'x', v => { state.fluxSpeed = v; });
+            bindSlider('ctrl-ac-freq', 'val-ac-freq', v => v.toFixed(2) + ' Hz', v => { state.acFreq = v; });
+            bindSlider('ctrl-ac-amp', 'val-ac-amp', v => v.toFixed(2) + ' rad', v => { state.acAmp = v; });
+            bindSlider('ctrl-dot-count', 'val-dot-count', v => Math.round(v), v => {
+                state.dotCount = Math.round(v);
+                rebuildFluxParticles();
+            });
+            bindSlider('ctrl-line-count', 'val-line-count', v => Math.round(v), v => {
+                state.lineCount = Math.round(v);
+                rebuildFluxLines();
+            });
+            bindSlider('ctrl-line-thick', 'val-line-thick', v => v.toFixed(3), v => {
+                state.lineThickness = v;
+                rebuildFluxLines();
+            });
+
+            bindSlider('ctrl-time-speed', 'val-time-speed', v => v === 0 ? 'Paused' : `${Math.round(v)}x`, v => {
+                state.timeSpeed = Math.round(v);
+            });
+            bindSlider('ctrl-day-of-year', null, null, v => { state.dayOfYear = v; });
+
+            bindSlider('ctrl-pinch', 'val-pinch', v => v.toFixed(2), v => {
+                state.pinch = v;
+                rebuildFluxLines();
+                buildToroidLattice();
+                rebuildSunAnalemmaCurve();
+            });
+            bindSlider('ctrl-twist', 'val-twist', v => (v >= 0 ? '+' : '') + v.toFixed(2), v => {
+                state.twist = v;
+                rebuildFluxLines();
+                buildToroidLattice();
+            });
+            bindSlider('ctrl-plane-opacity', 'val-plane-opacity', v => v.toFixed(2), v => {
+                state.planeOpacity = v;
+                inertiaPlaneGroup.visible = v > 0.01;
+            });
+
+            document.getElementById('toggle-magnets').addEventListener('change', e => {
+                state.showMagnets = e.target.checked;
+                dualMagnetsGroup.visible = state.showMagnets;
+                forceArcsGroup.visible = state.showMagnets;
+            });
+            document.getElementById('toggle-inner-flux').addEventListener('change', e => {
+                state.showInnerFlux = e.target.checked;
+                innerFluxGroup.visible = state.showLines && state.showInnerFlux;
+            });
+            document.getElementById('toggle-outer-flux').addEventListener('change', e => {
+                state.showOuterFlux = e.target.checked;
+                outerFluxGroup.visible = state.showLines && state.showOuterFlux;
+            });
+            document.getElementById('toggle-intersection').addEventListener('change', e => {
+                state.showIntersection = e.target.checked;
+                intersectionGroup.visible = state.showIntersection;
+                collisionMarkersGroup.visible = state.showIntersection;
+            });
+            document.getElementById('toggle-callouts').addEventListener('change', e => {
+                state.showCallouts = e.target.checked;
+            });
+            document.getElementById('toggle-b-vectors').addEventListener('change', e => {
+                state.showBVectors = e.target.checked;
+                bVectorGroup.visible = state.showBVectors;
+            });
+            document.getElementById('toggle-lines').addEventListener('change', e => {
+                state.showLines = e.target.checked;
+                innerFluxGroup.visible = state.showLines && state.showInnerFlux;
+                outerFluxGroup.visible = state.showLines && state.showOuterFlux;
+                fluxPulsesGroup.visible = state.showLines;
+            });
+            document.getElementById('toggle-dots').addEventListener('change', e => {
+                state.showDots = e.target.checked;
+                if (fluxPoints) fluxPoints.visible = state.showDots;
+            });
+            document.getElementById('toggle-celestial').addEventListener('change', e => {
+                state.showCelestial = e.target.checked;
+                celestialGroup.visible = state.showCelestial;
+            });
+            document.getElementById('toggle-analemma').addEventListener('change', e => {
+                state.showAnalemma = e.target.checked;
+                sunAnalemmaLine.visible = state.showAnalemma;
+            });
+            document.getElementById('toggle-lunar-orbit').addEventListener('change', e => {
+                state.showLunarOrbit = e.target.checked;
+                moonOrbitLine.visible = state.showLunarOrbit;
+            });
+            document.getElementById('toggle-torus-wire').addEventListener('change', e => {
+                state.showTorusWire = e.target.checked;
+                if (torusLatticeMesh) torusLatticeMesh.visible = state.showTorusWire;
+            });
+            document.getElementById('toggle-autorotate').addEventListener('change', e => {
+                state.autoRotate = e.target.checked;
+                controls.autoRotate = state.autoRotate;
+            });
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
