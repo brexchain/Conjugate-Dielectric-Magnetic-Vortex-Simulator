@@ -1,0 +1,1348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Conjugate Dielectric-Magnetic Vortex & Plane of Inertia Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #03060c;
+            font-family: 'Inter', sans-serif;
+            color: #e2e8f0;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+            touch-action: none;
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Custom sleek range sliders */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 5px;
+            background: rgba(56, 189, 248, 0.18);
+            border-radius: 999px;
+            outline: none;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #38bdf8;
+            border: 2px solid #0f172a;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+            transition: transform 0.15s ease, background-color 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+            background: #7dd3fc;
+        }
+        input[type="range"].amber-slider {
+            background: rgba(251, 191, 36, 0.22);
+        }
+        input[type="range"].amber-slider::-webkit-slider-thumb {
+            background: #fbbf24;
+            box-shadow: 0 0 10px rgba(251, 191, 36, 0.8);
+        }
+        /* Custom scrollbar for control panel */
+        .panel-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .panel-scroll::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.4);
+        }
+        .panel-scroll::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.3);
+            border-radius: 999px;
+        }
+        .panel-scroll::-webkit-scrollbar-thumb:hover {
+            background: rgba(56, 189, 248, 0.6);
+        }
+        .glass-panel {
+            background: rgba(7, 13, 25, 0.78);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(56, 189, 248, 0.22);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Fullscreen 3D Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Top-Left Header & Telemetry HUD -->
+    <div class="fixed top-3 left-3 sm:top-4 sm:left-4 z-20 pointer-events-none max-w-[calc(100vw-6.5rem)] sm:max-w-md">
+        <div class="glass-panel rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 pointer-events-auto">
+            <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_10px_#38bdf8]"></span>
+                <h1 class="text-xs sm:text-sm font-bold tracking-wider uppercase text-cyan-100">
+                    Conjugate Field Engine
+                </h1>
+                <span class="text-[10px] mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                    ∇·B = 0
+                </span>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-1 hidden sm:block leading-relaxed">
+                Dielectric-Magnetic Hyperboloid Vortex &amp; Zero-Point Plane of Inertia
+            </p>
+            <!-- Live Telemetry Strip -->
+            <div class="grid grid-cols-3 gap-2 mt-2 pt-2 border-t border-slate-800/80 text-[10px] mono">
+                <div>
+                    <span class="text-slate-500 block">DIELECTRIC (ε)</span>
+                    <span id="tel-tension" class="text-amber-300 font-medium">1.00 τ</span>
+                </div>
+                <div>
+                    <span class="text-slate-500 block">VORTEX SPIN</span>
+                    <span id="tel-helicity" class="text-cyan-300 font-medium">+1.40 ω</span>
+                </div>
+                <div>
+                    <span class="text-slate-500 block">HARMONIC</span>
+                    <span id="tel-mode" class="text-emerald-300 font-medium">DIPOLE (2)</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mobile / Desktop Toggle Button for Control Panel -->
+    <button id="toggle-panel-btn"
+        class="fixed top-3 right-3 sm:top-4 sm:right-4 z-30 glass-panel hover:bg-slate-800/90 active:scale-95 transition-all rounded-xl px-3 py-2.5 flex items-center gap-2 text-xs font-semibold text-cyan-200 border border-cyan-400/30 shadow-lg cursor-pointer"
+        title="Toggle Field Controls">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
+            <line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line>
+            <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line>
+            <line x1="17" y1="16" x2="23" y2="16"></line>
+        </svg>
+        <span id="toggle-panel-label">Controls</span>
+    </button>
+
+    <!-- Collapsible Controls Sidebar -->
+    <aside id="control-panel"
+        class="fixed top-16 right-3 sm:right-4 bottom-3 sm:bottom-4 w-[calc(100vw-1.5rem)] sm:w-80 md:w-[340px] z-20 glass-panel rounded-2xl flex flex-col overflow-hidden transition-all duration-300 ease-out">
+        
+        <!-- Presets Bar -->
+        <div class="p-3 border-b border-slate-800/90 bg-slate-950/40">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Field Presets</span>
+                <button id="reset-camera-btn" class="text-[10px] mono text-cyan-400 hover:text-cyan-200 underline cursor-pointer">
+                    Reset View
+                </button>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+                <button data-preset="balanced" class="preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 hover:bg-cyan-500/30 transition cursor-pointer text-left truncate">
+                    ✦ Balanced Atom
+                </button>
+                <button data-preset="celestial100x" class="preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800/70 text-slate-300 border border-slate-700/60 hover:bg-slate-700/70 transition cursor-pointer text-left truncate">
+                    ⚡ 100x Atomic Spin
+                </button>
+                <button data-preset="highPinch" class="preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800/70 text-slate-300 border border-slate-700/60 hover:bg-slate-700/70 transition cursor-pointer text-left truncate">
+                    ⏳ Dielectric Pinch
+                </button>
+                <button data-preset="multiBody" class="preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800/70 text-slate-300 border border-slate-700/60 hover:bg-slate-700/70 transition cursor-pointer text-left truncate">
+                    ⚛ Multi-Body Field
+                </button>
+            </div>
+        </div>
+
+        <!-- Scrollable Sliders & Toggles -->
+        <div class="p-3.5 overflow-y-auto panel-scroll space-y-4 flex-1">
+
+            <!-- Section 1: Magnetic Flux Lines -->
+            <div class="space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">1. Magnetic Flux Loops</span>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+                        <input type="checkbox" id="toggle-lines" checked class="accent-cyan-400 rounded cursor-pointer">
+                        Show
+                    </label>
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400">Flux Pulse Speed</span>
+                        <span id="val-flux-speed" class="mono text-cyan-300">1.20x</span>
+                    </div>
+                    <input type="range" id="ctrl-flux-speed" min="0" max="5" step="0.05" value="1.20">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400">Flux Line Thickness</span>
+                        <span id="val-line-thick" class="mono text-cyan-300">0.032</span>
+                    </div>
+                    <input type="range" id="ctrl-line-thick" min="0.008" max="0.09" step="0.002" value="0.032">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400">Flux Loop Count</span>
+                        <span id="val-line-count" class="mono text-cyan-300">28</span>
+                    </div>
+                    <input type="range" id="ctrl-line-count" min="8" max="56" step="2" value="28">
+                </div>
+            </div>
+
+            <hr class="border-slate-800/80">
+
+            <!-- Section 2: Flux Dots / Vortex Particles -->
+            <div class="space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">2. Vortex Flux Dots</span>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+                        <input type="checkbox" id="toggle-dots" checked class="accent-cyan-400 rounded cursor-pointer">
+                        Show
+                    </label>
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400">Dot Flow Speed</span>
+                        <span id="val-dot-speed" class="mono text-cyan-300">1.35x</span>
+                    </div>
+                    <input type="range" id="ctrl-dot-speed" min="0" max="5" step="0.05" value="1.35">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400">Dot Density (Count)</span>
+                        <span id="val-dot-count" class="mono text-cyan-300">2400</span>
+                    </div>
+                    <input type="range" id="ctrl-dot-count" min="300" max="5000" step="100" value="2400">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400">Dot Size</span>
+                        <span id="val-dot-size" class="mono text-cyan-300">0.085</span>
+                    </div>
+                    <input type="range" id="ctrl-dot-size" min="0.02" max="0.22" step="0.005" value="0.085">
+                </div>
+            </div>
+
+            <hr class="border-slate-800/80">
+
+            <!-- Section 3: Geometry & Counter-Rotation -->
+            <div class="space-y-2.5">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-amber-300 block">3. Dielectric &amp; Vortex Geometry</span>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400">Dielectric Throat Pinch</span>
+                        <span id="val-pinch" class="mono text-amber-300">1.00</span>
+                    </div>
+                    <input type="range" id="ctrl-pinch" class="amber-slider" min="0.45" max="1.65" step="0.02" value="1.00">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400">Counter-Vortex Helicity (N/S)</span>
+                        <span id="val-twist" class="mono text-amber-300">1.40</span>
+                    </div>
+                    <input type="range" id="ctrl-twist" class="amber-slider" min="-3.0" max="3.0" step="0.05" value="1.40">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400">Plane of Inertia Opacity</span>
+                        <span id="val-plane-opacity" class="mono text-amber-300">0.75</span>
+                    </div>
+                    <input type="range" id="ctrl-plane-opacity" class="amber-slider" min="0" max="1" step="0.05" value="0.75">
+                </div>
+            </div>
+
+            <hr class="border-slate-800/80">
+
+            <!-- Section 4: As Above, So Below (Orbiting Charges) -->
+            <div class="space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-amber-300">4. Orbiting Bodies (Sun/Moon)</span>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-300">
+                        <input type="checkbox" id="toggle-bodies" checked class="accent-amber-400 rounded cursor-pointer">
+                        Show
+                    </label>
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400">Time Compression (1x → 100x)</span>
+                        <span id="val-orbit-speed" class="mono text-amber-300">12x</span>
+                    </div>
+                    <input type="range" id="ctrl-orbit-speed" class="amber-slider" min="0" max="100" step="1" value="12">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400">Active Orbiting Charges</span>
+                        <span id="val-body-count" class="mono text-amber-300">2 (Sun + Moon)</span>
+                    </div>
+                    <input type="range" id="ctrl-body-count" class="amber-slider" min="0" max="3" step="1" value="2">
+                </div>
+            </div>
+
+            <hr class="border-slate-800/80">
+
+            <!-- Section 5: Visibility & Camera Toggles -->
+            <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+                <label class="flex items-center gap-2 bg-slate-900/70 px-2.5 py-2 rounded-lg border border-slate-800 cursor-pointer hover:border-cyan-500/40">
+                    <input type="checkbox" id="toggle-helices" checked class="accent-cyan-400 cursor-pointer">
+                    <span class="text-slate-300">N/S Polar Helices</span>
+                </label>
+                <label class="flex items-center gap-2 bg-slate-900/70 px-2.5 py-2 rounded-lg border border-slate-800 cursor-pointer hover:border-cyan-500/40">
+                    <input type="checkbox" id="toggle-torus-wire" checked class="accent-cyan-400 cursor-pointer">
+                    <span class="text-slate-300">Toroid Lattice</span>
+                </label>
+                <label class="flex items-center gap-2 bg-slate-900/70 px-2.5 py-2 rounded-lg border border-slate-800 cursor-pointer hover:border-cyan-500/40">
+                    <input type="checkbox" id="toggle-autorotate" checked class="accent-cyan-400 cursor-pointer">
+                    <span class="text-slate-300">Auto-Orbit Cam</span>
+                </label>
+                <label class="flex items-center gap-2 bg-slate-900/70 px-2.5 py-2 rounded-lg border border-slate-800 cursor-pointer hover:border-cyan-500/40">
+                    <input type="checkbox" id="toggle-trail" checked class="accent-amber-400 cursor-pointer">
+                    <span class="text-slate-300">Orbital Waves</span>
+                </label>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Bottom-Left Legend Pill -->
+    <div class="fixed bottom-3 left-3 sm:bottom-4 sm:left-4 z-20 pointer-events-none hidden md:flex items-center gap-4 glass-panel rounded-full px-4 py-1.5 text-[11px] text-slate-300">
+        <span class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_6px_#38bdf8]"></span>
+            Magnetic Flux (Centrifugal/Centripetal)
+        </span>
+        <span class="flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_6px_#fbbf24]"></span>
+            Dielectric Acceleration / Plane of Inertia
+        </span>
+        <span class="text-slate-500 mono">Drag: Rotate · Scroll: Zoom</span>
+    </div>
+
+    <script>
+        /**
+         * Conjugate Dielectric-Magnetic Vortex & Plane of Inertia Simulator
+         * Models a divergence-free toroidal-hyperboloid magnetic field coupled with
+         * an equatorial dielectric equipotential plane (Plane of Inertia) and
+         * orbiting charge bodies (Sun/Moon/Harmonic Charge) that perturb the field.
+         */
+
+        // --- Global Simulation State ---
+        const state = {
+            fluxSpeed: 1.20,
+            lineThickness: 0.032,
+            lineCount: 28,
+            dotSpeed: 1.35,
+            dotCount: 2400,
+            dotSize: 0.085,
+            pinch: 1.00,          // Controls hyperboloid throat vs toroidal span
+            twist: 1.40,          // Counter-rotating North/South helicity
+            planeOpacity: 0.75,
+            orbitSpeed: 12,       // 1x to 100x time compression
+            bodyCount: 2,         // 0 = pure atom, 1 = Sun, 2 = Sun+Moon, 3 = Multi-body harmonic
+            showLines: true,
+            showDots: true,
+            showBodies: true,
+            showHelices: true,
+            showTorusWire: true,
+            autoRotate: true,
+            showTrails: true
+        };
+
+        // --- Three.js Core Objects ---
+        let scene, camera, renderer, controls;
+        let clock = new THREE.Clock();
+        let simTime = 0;
+
+        // Groups
+        let rootGroup;
+        let fluxLinesGroup;
+        let fluxPulsesGroup;
+        let torusLatticeMesh;
+        let inertiaPlaneGroup;
+        let polarHelixGroup;
+        let orbitingBodiesGroup;
+        let coreSingularityGroup;
+
+        // Particle System
+        let fluxPoints;
+        let particleData = [];
+
+        // Dynamic Meshes & Shader Uniforms
+        let inertiaDiscMat;
+        let fluxLineMaterials = [];
+        let pulseMeshes = [];
+        let celestialBodies = [];
+
+        // --- Parametric Field Equations ---
+        /**
+         * Evaluates a 3D point on the Conjugate Dielectric-Magnetic Toroid-Hyperboloid.
+         * @param {number} u - Poloidal angle [0, 2*PI] (0 = outer equator, PI = inner hyperboloid throat)
+         * @param {number} v - Toroidal azimuthal angle [0, 2*PI]
+         * @param {number} shellScale - Radial shell multiplier (nested tori)
+         * @param {number} pinchFactor - Dielectric tension / throat compression
+         * @param {number} twistFactor - Counter-rotating N/S vortex helicity
+         * @param {THREE.Vector3} targetVec - Output vector
+         */
+        function evaluateFieldPoint(u, v, shellScale, pinchFactor, twistFactor, targetVec) {
+            // Major radius R and minor radius r adjusted by dielectric pinch
+            const R = 3.2 * shellScale;
+            const r = (2.15 * shellScale) / Math.pow(pinchFactor, 0.35);
+
+            // Hyperboloid throat pinch: when cos(u) -> -1 (inner throat), pull tighter toward axis
+            const throatProfile = 1.0 - 0.28 * (pinchFactor - 0.5) * Math.pow(Math.sin(u * 0.5), 2);
+            const radialDist = (R + r * Math.cos(u)) * throatProfile;
+
+            // Vertical coordinate with slight polar elongation at high pinch
+            const y = r * Math.sin(u) * (0.85 + 0.25 * pinchFactor);
+
+            // Counter-rotating North (y > 0) vs South (y < 0) vortex twist:
+            // Twist intensifies near the hyperboloid throat (when cos(u) < 0)
+            const throatProximity = Math.pow(Math.sin(u * 0.5), 2);
+            const hemisphereSign = Math.sin(u); // +1 North, -1 South, 0 at Plane of Inertia
+            const azimuthalTwist = v + twistFactor * hemisphereSign * throatProximity * 1.15;
+
+            const x = radialDist * Math.cos(azimuthalTwist);
+            const z = radialDist * Math.sin(azimuthalTwist);
+
+            targetVec.set(x, y, z);
+            return targetVec;
+        }
+
+        /**
+         * Custom Curve class for Three.js TubeGeometry following a single magnetic flux loop.
+         */
+        class MagneticFluxCurve extends THREE.Curve {
+            constructor(baseAzimuth, shellScale, pinchFactor, twistFactor) {
+                super();
+                this.baseAzimuth = baseAzimuth;
+                this.shellScale = shellScale;
+                this.pinchFactor = pinchFactor;
+                this.twistFactor = twistFactor;
+            }
+            getPoint(t, optionalTarget = new THREE.Vector3()) {
+                // t goes [0, 1] -> u goes [0, 2*PI]
+                const u = t * Math.PI * 2;
+                return evaluateFieldPoint(
+                    u,
+                    this.baseAzimuth,
+                    this.shellScale,
+                    this.pinchFactor,
+                    this.twistFactor,
+                    optionalTarget
+                );
+            }
+        }
+
+        // --- Procedural Glow Sprite Texture (No external URLs) ---
+        function createRadialGlowTexture(innerColor, midColor, outerColor) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+            grad.addColorStop(0, innerColor);
+            grad.addColorStop(0.35, midColor);
+            grad.addColorStop(1, outerColor);
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 128, 128);
+            const tex = new THREE.CanvasTexture(canvas);
+            return tex;
+        }
+
+        // --- Initialization ---
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x03060c, 0.024);
+
+            camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 200);
+            camera.position.set(0, 5.2, 13.5);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.AdditiveBlending;
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.minDistance = 4.0;
+            controls.maxDistance = 32.0;
+            controls.autoRotate = state.autoRotate;
+            controls.autoRotateSpeed = 0.65;
+
+            rootGroup = new THREE.Group();
+            scene.add(rootGroup);
+
+            // Subtle Background Starfield / Aether Dust
+            buildBackgroundAether();
+
+            // 1. Central Zero-Point Dielectric Singularity
+            buildCoreSingularity();
+
+            // 2. Plane of Inertia (Dielectric Ground / Equipotential Disc)
+            buildPlaneOfInertia();
+
+            // 3. Magnetic Flux Loops & Animated Pulses
+            fluxLinesGroup = new THREE.Group();
+            fluxPulsesGroup = new THREE.Group();
+            rootGroup.add(fluxLinesGroup);
+            rootGroup.add(fluxPulsesGroup);
+            rebuildFluxLines();
+
+            // 4. Toroidal Outer Lattice Wireframe
+            buildToroidLattice();
+
+            // 5. Counter-Rotating North & South Polar Vortex Helices
+            polarHelixGroup = new THREE.Group();
+            rootGroup.add(polarHelixGroup);
+            buildPolarHelices();
+
+            // 6. Swirling Flux Dots (Particles)
+            rebuildFluxParticles();
+
+            // 7. Orbiting Bodies ("As Above, So Below" - Sun, Moon, Extra Charge)
+            orbitingBodiesGroup = new THREE.Group();
+            rootGroup.add(orbitingBodiesGroup);
+            buildOrbitingBodies();
+
+            // Setup UI Event Listeners
+            setupUI();
+
+            // Window Resize Handler
+            window.addEventListener('resize', onWindowResize, false);
+
+            // Start Animation Loop
+            animate();
+        }
+
+        function buildBackgroundAether() {
+            const count = 900;
+            const geo = new THREE.BufferGeometry();
+            const pos = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                const r = 18 + Math.random() * 45;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                pos[i * 3 + 1] = r * Math.cos(phi);
+                pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            const mat = new THREE.PointsMaterial({
+                color: 0x38bdf8,
+                size: 0.14,
+                transparent: true,
+                opacity: 0.35,
+                blending: THREE.AdditiveBlending
+            });
+            scene.add(new THREE.Points(geo, mat));
+        }
+
+        function buildCoreSingularity() {
+            coreSingularityGroup = new THREE.Group();
+            rootGroup.add(coreSingularityGroup);
+
+            // Glowing white-gold dielectric counter-space core
+            const coreGeo = new THREE.SphereGeometry(0.26, 24, 24);
+            const coreMat = new THREE.MeshBasicMaterial({
+                color: 0xfffbeb,
+                transparent: true,
+                opacity: 0.95
+            });
+            const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+            coreSingularityGroup.add(coreMesh);
+
+            // Halo sprite
+            const spriteMat = new THREE.SpriteMaterial({
+                map: createRadialGlowTexture('rgba(255,251,235,1)', 'rgba(251,191,36,0.55)', 'rgba(56,189,248,0)'),
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            const sprite = new THREE.Sprite(spriteMat);
+            sprite.scale.set(2.4, 2.4, 1);
+            coreSingularityGroup.add(sprite);
+        }
+
+        function buildPlaneOfInertia() {
+            inertiaPlaneGroup = new THREE.Group();
+            rootGroup.add(inertiaPlaneGroup);
+
+            // Custom shader disc for the Plane of Inertia (Dielectric Ground & Radial Gradient)
+            const discGeo = new THREE.RingGeometry(0.15, 7.2, 96, 12);
+            discGeo.rotateX(-Math.PI / 2);
+
+            inertiaDiscMat = new THREE.ShaderMaterial({
+                transparent: true,
+                depthWrite: false,
+                side: THREE.DoubleSide,
+                blending: THREE.AdditiveBlending,
+                uniforms: {
+                    uTime: { value: 0 },
+                    uOpacity: { value: state.planeOpacity },
+                    uPinch: { value: state.pinch },
+                    uBody1Pos: { value: new THREE.Vector3(4.5, 0, 0) },
+                    uBody2Pos: { value: new THREE.Vector3(-3.0, 0, 0) },
+                    uBody3Pos: { value: new THREE.Vector3(0, 0, 4.5) },
+                    uBodyCount: { value: state.bodyCount }
+                },
+                vertexShader: `
+                    varying vec3 vWorldPos;
+                    varying vec2 vUv;
+                    void main() {
+                        vUv = uv;
+                        vec4 wp = modelMatrix * vec4(position, 1.0);
+                        vWorldPos = wp.xyz;
+                        gl_Position = projectionMatrix * viewMatrix * wp;
+                    }
+                `,
+                fragmentShader: `
+                    uniform float uTime;
+                    uniform float uOpacity;
+                    uniform float uPinch;
+                    uniform vec3 uBody1Pos;
+                    uniform vec3 uBody2Pos;
+                    uniform vec3 uBody3Pos;
+                    uniform float uBodyCount;
+                    varying vec3 vWorldPos;
+
+                    void main() {
+                        float r = length(vWorldPos.xz);
+                        float angle = atan(vWorldPos.z, vWorldPos.x);
+
+                        // Edge fade
+                        float edgeFade = smoothstep(7.2, 4.8, r) * smoothstep(0.1, 0.5, r);
+
+                        // Concentric dielectric harmonic rings (inward acceleration waves)
+                        float inwardWave = sin(r * (3.2 * uPinch) + uTime * 2.4) * 0.5 + 0.5;
+                        float fineRings = smoothstep(0.86, 0.98, sin(r * 6.0));
+
+                        // Radial spokes / azimuth grid
+                        float spokes = smoothstep(0.95, 0.995, abs(cos(angle * 12.0)));
+
+                        // Perturbation ripples from orbiting bodies ("As Above, So Below")
+                        float perturbation = 0.0;
+                        if (uBodyCount >= 1.0) {
+                            float d1 = length(vWorldPos.xz - uBody1Pos.xz);
+                            perturbation += sin(d1 * 4.5 - uTime * 4.0) * exp(-d1 * 0.55) * 0.65;
+                        }
+                        if (uBodyCount >= 2.0) {
+                            float d2 = length(vWorldPos.xz - uBody2Pos.xz);
+                            perturbation += sin(d2 * 5.5 - uTime * 5.0) * exp(-d2 * 0.65) * 0.55;
+                        }
+                        if (uBodyCount >= 3.0) {
+                            float d3 = length(vWorldPos.xz - uBody3Pos.xz);
+                            perturbation += sin(d3 * 5.0 - uTime * 4.5) * exp(-d3 * 0.60) * 0.55;
+                        }
+
+                        // Color blend: warm amber dielectric core/waves + cyan inertial lattice
+                        vec3 amber = vec3(0.98, 0.72, 0.22);
+                        vec3 cyan = vec3(0.22, 0.74, 0.97);
+
+                        float coreGlow = exp(-r * 0.42);
+                        vec3 col = mix(cyan, amber, clamp(coreGlow + inwardWave * 0.35 + perturbation * 0.5, 0.0, 1.0));
+
+                        float alpha = (0.14 + fineRings * 0.28 + spokes * 0.12 + coreGlow * 0.35 + abs(perturbation) * 0.4) * edgeFade * uOpacity;
+                        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));
+                    }
+                `
+            });
+
+            const discMesh = new THREE.Mesh(discGeo, inertiaDiscMat);
+            inertiaPlaneGroup.add(discMesh);
+
+            // Crisp outer equatorial rim ring
+            const rimGeo = new THREE.RingGeometry(6.85, 6.92, 128);
+            rimGeo.rotateX(-Math.PI / 2);
+            const rimMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.45,
+                side: THREE.DoubleSide,
+                blending: THREE.AdditiveBlending
+            });
+            inertiaPlaneGroup.add(new THREE.Mesh(rimGeo, rimMat));
+        }
+
+        function buildToroidLattice() {
+            if (torusLatticeMesh) {
+                rootGroup.remove(torusLatticeMesh);
+                torusLatticeMesh.geometry.dispose();
+                torusLatticeMesh.material.dispose();
+            }
+
+            // Parametric wireframe shell matching the outer conjugate torus-hyperboloid envelope
+            const uSegs = 40;
+            const vSegs = 48;
+            const positions = [];
+            const pA = new THREE.Vector3();
+            const pB = new THREE.Vector3();
+
+            // Poloidal rings
+            for (let j = 0; j < vSegs; j += 2) {
+                const v = (j / vSegs) * Math.PI * 2;
+                for (let i = 0; i < uSegs; i++) {
+                    const u1 = (i / uSegs) * Math.PI * 2;
+                    const u2 = ((i + 1) / uSegs) * Math.PI * 2;
+                    evaluateFieldPoint(u1, v, 1.04, state.pinch, state.twist, pA);
+                    evaluateFieldPoint(u2, v, 1.04, state.pinch, state.twist, pB);
+                    positions.push(pA.x, pA.y, pA.z, pB.x, pB.y, pB.z);
+                }
+            }
+
+            // Toroidal parallels
+            for (let i = 0; i < uSegs; i += 2) {
+                const u = (i / uSegs) * Math.PI * 2;
+                for (let j = 0; j < vSegs; j++) {
+                    const v1 = (j / vSegs) * Math.PI * 2;
+                    const v2 = ((j + 1) / vSegs) * Math.PI * 2;
+                    evaluateFieldPoint(u, v1, 1.04, state.pinch, state.twist, pA);
+                    evaluateFieldPoint(u, v2, 1.04, state.pinch, state.twist, pB);
+                    positions.push(pA.x, pA.y, pA.z, pB.x, pB.y, pB.z);
+                }
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            const mat = new THREE.LineBasicMaterial({
+                color: 0x0ea5e9,
+                transparent: true,
+                opacity: 0.14,
+                blending: THREE.AdditiveBlending
+            });
+
+            torusLatticeMesh = new THREE.LineSegments(geo, mat);
+            torusLatticeMesh.visible = state.showTorusWire;
+            rootGroup.add(torusLatticeMesh);
+        }
+
+        function rebuildFluxLines() {
+            // Clear existing flux tubes and pulse packets
+            while (fluxLinesGroup.children.length > 0) {
+                const child = fluxLinesGroup.children[0];
+                if (child.geometry) child.geometry.dispose();
+                fluxLinesGroup.remove(child);
+            }
+            while (fluxPulsesGroup.children.length > 0) {
+                const child = fluxPulsesGroup.children[0];
+                if (child.geometry) child.geometry.dispose();
+                fluxPulsesGroup.remove(child);
+            }
+            fluxLineMaterials = [];
+            pulseMeshes = [];
+
+            const count = state.lineCount;
+            const radius = state.lineThickness;
+
+            // Create two nested harmonic shells (outer magnetic shell + inner hyperboloid shell)
+            const shells = [
+                { scale: 1.0, opacity: 0.58, colorHex: 0x38bdf8 },
+                { scale: 0.68, opacity: 0.42, colorHex: 0xfbbf24 }
+            ];
+
+            const pulseGeo = new THREE.SphereGeometry(Math.max(radius * 2.3, 0.055), 8, 8);
+
+            shells.forEach((shell, shellIdx) => {
+                const shellCount = shellIdx === 0 ? count : Math.max(6, Math.floor(count * 0.5));
+                const mat = new THREE.MeshBasicMaterial({
+                    color: shell.colorHex,
+                    transparent: true,
+                    opacity: shell.opacity,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                });
+                fluxLineMaterials.push(mat);
+
+                const pulseMat = new THREE.MeshBasicMaterial({
+                    color: shellIdx === 0 ? 0xe0f2fe : 0xfef3c7,
+                    transparent: true,
+                    opacity: 0.95,
+                    blending: THREE.AdditiveBlending
+                });
+
+                for (let i = 0; i < shellCount; i++) {
+                    const azimuth = (i / shellCount) * Math.PI * 2 + (shellIdx * Math.PI / shellCount);
+                    const curve = new MagneticFluxCurve(azimuth, shell.scale, state.pinch, state.twist);
+                    const tubeGeo = new THREE.TubeGeometry(curve, 72, radius * (shellIdx === 0 ? 1.0 : 0.78), 6, true);
+                    const mesh = new THREE.Mesh(tubeGeo, mat);
+                    fluxLinesGroup.add(mesh);
+
+                    // Add 2 traveling energy pulses per loop to show centrifugal/centripetal flow direction
+                    for (let p = 0; p < 2; p++) {
+                        const pulse = new THREE.Mesh(pulseGeo, pulseMat);
+                        fluxPulsesGroup.add(pulse);
+                        pulseMeshes.push({
+                            mesh: pulse,
+                            curve: curve,
+                            phase: (i / shellCount + p * 0.5) % 1.0,
+                            speedMult: shellIdx === 0 ? 1.0 : 1.25
+                        });
+                    }
+                }
+            });
+
+            fluxLinesGroup.visible = state.showLines;
+            fluxPulsesGroup.visible = state.showLines;
+        }
+
+        function buildPolarHelices() {
+            while (polarHelixGroup.children.length > 0) {
+                const c = polarHelixGroup.children[0];
+                if (c.geometry) c.geometry.dispose();
+                polarHelixGroup.remove(c);
+            }
+
+            // North Vortex Spiral (Centrifugal Magnetic Expansion - Amber/Cyan)
+            // South Vortex Spiral (Centripetal Magnetic Return - Cyan/Blue)
+            const createSpiralCone = (isNorth) => {
+                const pts = [];
+                const turns = 4.5;
+                const steps = 140;
+                const sign = isNorth ? 1 : -1;
+                for (let i = 0; i <= steps; i++) {
+                    const t = i / steps;
+                    const y = sign * (0.4 + t * 4.4);
+                    // Hyperboloid flare: narrow at throat, flaring outward away from inertia plane
+                    const r = 0.22 + Math.pow(t, 1.45) * (1.55 / Math.sqrt(state.pinch));
+                    const angle = sign * t * turns * Math.PI * 2 * (state.twist >= 0 ? 1 : -1);
+                    pts.push(new THREE.Vector3(r * Math.cos(angle), y, r * Math.sin(angle)));
+                }
+                const curve = new THREE.CatmullRomCurve3(pts);
+                const geo = new THREE.TubeGeometry(curve, 120, 0.024, 6, false);
+                const mat = new THREE.MeshBasicMaterial({
+                    color: isNorth ? 0xfbbf24 : 0x38bdf8,
+                    transparent: true,
+                    opacity: 0.45,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                });
+                return new THREE.Mesh(geo, mat);
+            };
+
+            polarHelixGroup.add(createSpiralCone(true));
+            polarHelixGroup.add(createSpiralCone(false));
+            polarHelixGroup.visible = state.showHelices;
+        }
+
+        function rebuildFluxParticles() {
+            if (fluxPoints) {
+                rootGroup.remove(fluxPoints);
+                fluxPoints.geometry.dispose();
+                fluxPoints.material.dispose();
+            }
+
+            const count = state.dotCount;
+            const positions = new Float32Array(count * 3);
+            const colors = new Float32Array(count * 3);
+            particleData = [];
+
+            const colorCyan = new THREE.Color(0x38bdf8);
+            const colorAmber = new THREE.Color(0xfbbf24);
+            const colorWhite = new THREE.Color(0xe0f2fe);
+            const tmpPos = new THREE.Vector3();
+
+            for (let i = 0; i < count; i++) {
+                const u = Math.random() * Math.PI * 2;
+                const v = Math.random() * Math.PI * 2;
+                // Distribute across nested toroidal shells
+                const shell = 0.45 + Math.pow(Math.random(), 0.75) * 0.65;
+                const speed = 0.7 + Math.random() * 0.6;
+
+                particleData.push({ u, v, shell, speed });
+
+                evaluateFieldPoint(u, v, shell, state.pinch, state.twist, tmpPos);
+                positions[i * 3] = tmpPos.x;
+                positions[i * 3 + 1] = tmpPos.y;
+                positions[i * 3 + 2] = tmpPos.z;
+
+                // Color particles by role: inner throat & inertia plane glow warm amber/white; outer loops glow cyan
+                const mixFactor = Math.pow(Math.sin(u * 0.5), 2);
+                const c = colorCyan.clone().lerp(mixFactor > 0.65 ? colorWhite : colorAmber, mixFactor * 0.75);
+                colors[i * 3] = c.r;
+                colors[i * 3 + 1] = c.g;
+                colors[i * 3 + 2] = c.b;
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+            const mat = new THREE.PointsMaterial({
+                size: state.dotSize,
+                map: createRadialGlowTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0.6)', 'rgba(255,255,255,0)'),
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.88,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+
+            fluxPoints = new THREE.Points(geo, mat);
+            fluxPoints.visible = state.showDots;
+            rootGroup.add(fluxPoints);
+        }
+
+        function buildOrbitingBodies() {
+            while (orbitingBodiesGroup.children.length > 0) {
+                orbitingBodiesGroup.remove(orbitingBodiesGroup.children[0]);
+            }
+            celestialBodies = [];
+
+            // Body configurations: Sun, Moon, and Optional 3rd Harmonic Charge
+            const configs = [
+                {
+                    name: 'Sun',
+                    radius: 0.34,
+                    orbitRadius: 4.35,
+                    angularSpeed: 0.35,
+                    inclination: 0.06,
+                    phase: 0,
+                    color: 0xfbbf24,
+                    glowInner: 'rgba(255,251,235,1)',
+                    glowMid: 'rgba(251,191,36,0.75)'
+                },
+                {
+                    name: 'Moon',
+                    radius: 0.21,
+                    orbitRadius: 3.15,
+                    angularSpeed: -0.62, // Counter-orbiting phase creates figure-8 interference nodes
+                    inclination: -0.09,
+                    phase: Math.PI * 0.75,
+                    color: 0x7dd3fc,
+                    glowInner: 'rgba(240,249,255,1)',
+                    glowMid: 'rgba(56,189,248,0.75)'
+                },
+                {
+                    name: 'Harmonic Charge',
+                    radius: 0.24,
+                    orbitRadius: 5.15,
+                    angularSpeed: 0.48,
+                    inclination: 0.11,
+                    phase: Math.PI * 1.4,
+                    color: 0x34d399,
+                    glowInner: 'rgba(236,253,245,1)',
+                    glowMid: 'rgba(52,211,153,0.75)'
+                }
+            ];
+
+            configs.forEach((cfg) => {
+                const bodyContainer = new THREE.Group();
+
+                // Core Sphere
+                const sphere = new THREE.Mesh(
+                    new THREE.SphereGeometry(cfg.radius, 20, 20),
+                    new THREE.MeshBasicMaterial({ color: cfg.color })
+                );
+                bodyContainer.add(sphere);
+
+                // Glow Halo
+                const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+                    map: createRadialGlowTexture(cfg.glowInner, cfg.glowMid, 'rgba(0,0,0,0)'),
+                    transparent: true,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                }));
+                halo.scale.set(cfg.radius * 7.5, cfg.radius * 7.5, 1);
+                bodyContainer.add(halo);
+
+                // Localized Mini Toroidal Dipole Ring around each orbiting charge
+                const miniRingGroup = new THREE.Group();
+                for (let rIdx = 0; rIdx < 3; rIdx++) {
+                    const ringGeo = new THREE.TorusGeometry(cfg.radius * (2.0 + rIdx * 0.65), 0.012, 8, 36);
+                    ringGeo.rotateY((rIdx / 3) * Math.PI);
+                    const ringMat = new THREE.MeshBasicMaterial({
+                        color: cfg.color,
+                        transparent: true,
+                        opacity: 0.42,
+                        blending: THREE.AdditiveBlending
+                    });
+                    miniRingGroup.add(new THREE.Mesh(ringGeo, ringMat));
+                }
+                bodyContainer.add(miniRingGroup);
+
+                // Orbital Wave Trail Ring along the Plane of Inertia
+                const trailPts = [];
+                const trailSegs = 96;
+                for (let s = 0; s <= trailSegs; s++) {
+                    const a = (s / trailSegs) * Math.PI * 2;
+                    trailPts.push(new THREE.Vector3(
+                        cfg.orbitRadius * Math.cos(a),
+                        Math.sin(a * 2) * cfg.inclination * 2.0,
+                        cfg.orbitRadius * Math.sin(a)
+                    ));
+                }
+                const trailGeo = new THREE.BufferGeometry().setFromPoints(trailPts);
+                const trailMat = new THREE.LineBasicMaterial({
+                    color: cfg.color,
+                    transparent: true,
+                    opacity: 0.25,
+                    blending: THREE.AdditiveBlending
+                });
+                const trailLine = new THREE.Line(trailGeo, trailMat);
+                orbitingBodiesGroup.add(trailLine);
+
+                orbitingBodiesGroup.add(bodyContainer);
+                celestialBodies.push({
+                    cfg,
+                    container: bodyContainer,
+                    miniRings: miniRingGroup,
+                    trailLine
+                });
+            });
+
+            updateBodyVisibility();
+        }
+
+        function updateBodyVisibility() {
+            orbitingBodiesGroup.visible = state.showBodies;
+            celestialBodies.forEach((b, idx) => {
+                const active = idx < state.bodyCount;
+                b.container.visible = active;
+                b.trailLine.visible = active && state.showTrails;
+            });
+
+            // Update telemetry label
+            const modeEl = document.getElementById('tel-mode');
+            if (state.bodyCount === 0) modeEl.textContent = 'SINGULAR (0)';
+            else if (state.bodyCount === 1) modeEl.textContent = 'MONOPOLE (1)';
+            else if (state.bodyCount === 2) modeEl.textContent = 'DIPOLE (2)';
+            else modeEl.textContent = 'TRIPOLE (3)';
+        }
+
+        // --- Animation Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min(clock.getDelta(), 0.05);
+            simTime += dt;
+
+            // 1. Update Magnetic Flux Pulses moving along the loops
+            if (state.showLines && pulseMeshes.length > 0) {
+                for (let i = 0; i < pulseMeshes.length; i++) {
+                    const item = pulseMeshes[i];
+                    item.phase = (item.phase + dt * 0.22 * state.fluxSpeed * item.speedMult) % 1.0;
+                    if (item.phase < 0) item.phase += 1.0;
+                    item.curve.getPoint(item.phase, item.mesh.position);
+                }
+            }
+
+            // 2. Update Swirling Flux Dots along the Conjugate Field
+            if (state.showDots && fluxPoints) {
+                const posAttr = fluxPoints.geometry.attributes.position;
+                const arr = posAttr.array;
+                const tmp = new THREE.Vector3();
+
+                for (let i = 0; i < particleData.length; i++) {
+                    const p = particleData[i];
+                    // Poloidal circulation (North outward -> outer torus -> South inward -> throat)
+                    p.u = (p.u + dt * 0.65 * state.dotSpeed * p.speed) % (Math.PI * 2);
+
+                    // Counter-rotating azimuthal drift: North hemisphere rotates opposite to South
+                    const hemi = Math.sin(p.u);
+                    p.v += dt * 0.45 * state.twist * hemi * state.dotSpeed;
+
+                    evaluateFieldPoint(p.u, p.v, p.shell, state.pinch, state.twist, tmp);
+                    arr[i * 3] = tmp.x;
+                    arr[i * 3 + 1] = tmp.y;
+                    arr[i * 3 + 2] = tmp.z;
+                }
+                posAttr.needsUpdate = true;
+            }
+
+            // 3. Rotate Polar Helices in Counter-Directions
+            if (state.showHelices && polarHelixGroup.children.length === 2) {
+                const spinDir = state.twist >= 0 ? 1 : -1;
+                const spinMag = Math.abs(state.twist) * 0.8 + 0.3;
+                polarHelixGroup.children[0].rotation.y += dt * spinMag * spinDir;
+                polarHelixGroup.children[1].rotation.y -= dt * spinMag * spinDir;
+            }
+
+            // 4. Update Orbiting Bodies ("As Above, So Below" 1x -> 100x Time Compression)
+            const effectiveOrbitRate = state.orbitSpeed * 0.18;
+            celestialBodies.forEach((b, idx) => {
+                if (idx >= state.bodyCount) return;
+                const angle = b.cfg.phase + simTime * b.cfg.angularSpeed * effectiveOrbitRate;
+                const r = b.cfg.orbitRadius / Math.pow(state.pinch, 0.25);
+                const x = r * Math.cos(angle);
+                const z = r * Math.sin(angle);
+                const y = Math.sin(angle * 2) * b.cfg.inclination * 2.0;
+
+                b.container.position.set(x, y, z);
+                b.miniRings.rotation.y += dt * 2.5;
+                b.miniRings.rotation.x += dt * 1.4;
+
+                // Feed positions to Plane of Inertia shader for live field perturbation
+                if (inertiaDiscMat) {
+                    if (idx === 0) inertiaDiscMat.uniforms.uBody1Pos.value.set(x, y, z);
+                    if (idx === 1) inertiaDiscMat.uniforms.uBody2Pos.value.set(x, y, z);
+                    if (idx === 2) inertiaDiscMat.uniforms.uBody3Pos.value.set(x, y, z);
+                }
+            });
+
+            // 5. Update Plane of Inertia Shader Uniforms
+            if (inertiaDiscMat) {
+                inertiaDiscMat.uniforms.uTime.value = simTime;
+                inertiaDiscMat.uniforms.uOpacity.value = state.planeOpacity;
+                inertiaDiscMat.uniforms.uPinch.value = state.pinch;
+                inertiaDiscMat.uniforms.uBodyCount.value = state.showBodies ? state.bodyCount : 0;
+            }
+
+            // Subtle breathing pulse on central singularity
+            if (coreSingularityGroup) {
+                const pulseScale = 1.0 + Math.sin(simTime * 3.5) * 0.08;
+                coreSingularityGroup.scale.set(pulseScale, pulseScale, pulseScale);
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- UI Controls & Presets Wiring ---
+        function setupUI() {
+            const panel = document.getElementById('control-panel');
+            const toggleBtn = document.getElementById('toggle-panel-btn');
+            const toggleLabel = document.getElementById('toggle-panel-label');
+            let panelOpen = window.innerWidth >= 640; // Open by default on tablet/desktop, collapsible on mobile
+
+            function syncPanelState() {
+                if (panelOpen) {
+                    panel.classList.remove('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+                    toggleLabel.textContent = 'Hide';
+                } else {
+                    panel.classList.add('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+                    toggleLabel.textContent = 'Controls';
+                }
+            }
+            syncPanelState();
+
+            toggleBtn.addEventListener('click', () => {
+                panelOpen = !panelOpen;
+                syncPanelState();
+            });
+
+            document.getElementById('reset-camera-btn').addEventListener('click', () => {
+                camera.position.set(0, 5.2, 13.5);
+                controls.target.set(0, 0, 0);
+                controls.update();
+            });
+
+            // Slider Bindings
+            const bindSlider = (id, valId, formatter, onChange) => {
+                const el = document.getElementById(id);
+                const valEl = document.getElementById(valId);
+                el.addEventListener('input', (e) => {
+                    const v = parseFloat(e.target.value);
+                    valEl.textContent = formatter(v);
+                    onChange(v);
+                });
+            };
+
+            bindSlider('ctrl-flux-speed', 'val-flux-speed', v => v.toFixed(2) + 'x', v => {
+                state.fluxSpeed = v;
+            });
+
+            bindSlider('ctrl-line-thick', 'val-line-thick', v => v.toFixed(3), v => {
+                state.lineThickness = v;
+                rebuildFluxLines();
+            });
+
+            bindSlider('ctrl-line-count', 'val-line-count', v => Math.round(v), v => {
+                state.lineCount = Math.round(v);
+                rebuildFluxLines();
+            });
+
+            bindSlider('ctrl-dot-speed', 'val-dot-speed', v => v.toFixed(2) + 'x', v => {
+                state.dotSpeed = v;
+            });
+
+            bindSlider('ctrl-dot-count', 'val-dot-count', v => Math.round(v), v => {
+                state.dotCount = Math.round(v);
+                rebuildFluxParticles();
+            });
+
+            bindSlider('ctrl-dot-size', 'val-dot-size', v => v.toFixed(3), v => {
+                state.dotSize = v;
+                if (fluxPoints) fluxPoints.material.size = v;
+            });
+
+            bindSlider('ctrl-pinch', 'val-pinch', v => v.toFixed(2), v => {
+                state.pinch = v;
+                document.getElementById('tel-tension').textContent = v.toFixed(2) + ' τ';
+                rebuildFluxLines();
+                buildToroidLattice();
+                buildPolarHelices();
+            });
+
+            bindSlider('ctrl-twist', 'val-twist', v => (v >= 0 ? '+' : '') + v.toFixed(2), v => {
+                state.twist = v;
+                document.getElementById('tel-helicity').textContent = (v >= 0 ? '+' : '') + v.toFixed(2) + ' ω';
+                rebuildFluxLines();
+                buildToroidLattice();
+                buildPolarHelices();
+            });
+
+            bindSlider('ctrl-plane-opacity', 'val-plane-opacity', v => v.toFixed(2), v => {
+                state.planeOpacity = v;
+                inertiaPlaneGroup.visible = v > 0.01;
+            });
+
+            bindSlider('ctrl-orbit-speed', 'val-orbit-speed', v => Math.round(v) + 'x', v => {
+                state.orbitSpeed = Math.round(v);
+            });
+
+            bindSlider('ctrl-body-count', 'val-body-count', v => {
+                const n = Math.round(v);
+                if (n === 0) return '0 (Pure Core)';
+                if (n === 1) return '1 (Sun Only)';
+                if (n === 2) return '2 (Sun + Moon)';
+                return '3 (Multi-Charge)';
+            }, v => {
+                state.bodyCount = Math.round(v);
+                updateBodyVisibility();
+            });
+
+            // Checkbox Toggles
+            document.getElementById('toggle-lines').addEventListener('change', e => {
+                state.showLines = e.target.checked;
+                fluxLinesGroup.visible = state.showLines;
+                fluxPulsesGroup.visible = state.showLines;
+            });
+
+            document.getElementById('toggle-dots').addEventListener('change', e => {
+                state.showDots = e.target.checked;
+                if (fluxPoints) fluxPoints.visible = state.showDots;
+            });
+
+            document.getElementById('toggle-bodies').addEventListener('change', e => {
+                state.showBodies = e.target.checked;
+                updateBodyVisibility();
+            });
+
+            document.getElementById('toggle-helices').addEventListener('change', e => {
+                state.showHelices = e.target.checked;
+                polarHelixGroup.visible = state.showHelices;
+            });
+
+            document.getElementById('toggle-torus-wire').addEventListener('change', e => {
+                state.showTorusWire = e.target.checked;
+                if (torusLatticeMesh) torusLatticeMesh.visible = state.showTorusWire;
+            });
+
+            document.getElementById('toggle-autorotate').addEventListener('change', e => {
+                state.autoRotate = e.target.checked;
+                controls.autoRotate = state.autoRotate;
+            });
+
+            document.getElementById('toggle-trail').addEventListener('change', e => {
+                state.showTrails = e.target.checked;
+                updateBodyVisibility();
+            });
+
+            // Preset Modes
+            const presets = {
+                balanced: {
+                    fluxSpeed: 1.20, lineThickness: 0.032, lineCount: 28,
+                    dotSpeed: 1.35, dotCount: 2400, dotSize: 0.085,
+                    pinch: 1.00, twist: 1.40, planeOpacity: 0.75,
+                    orbitSpeed: 12, bodyCount: 2
+                },
+                celestial100x: {
+                    fluxSpeed: 3.40, lineThickness: 0.024, lineCount: 36,
+                    dotSpeed: 3.80, dotCount: 3600, dotSize: 0.075,
+                    pinch: 1.15, twist: 2.20, planeOpacity: 0.85,
+                    orbitSpeed: 100, bodyCount: 2
+                },
+                highPinch: {
+                    fluxSpeed: 1.85, lineThickness: 0.038, lineCount: 32,
+                    dotSpeed: 2.10, dotCount: 3000, dotSize: 0.095,
+                    pinch: 1.55, twist: 2.65, planeOpacity: 0.90,
+                    orbitSpeed: 24, bodyCount: 1
+                },
+                multiBody: {
+                    fluxSpeed: 2.10, lineThickness: 0.028, lineCount: 40,
+                    dotSpeed: 2.40, dotCount: 3400, dotSize: 0.080,
+                    pinch: 0.90, twist: -1.85, planeOpacity: 0.85,
+                    orbitSpeed: 55, bodyCount: 3
+                }
+            };
+
+            document.querySelectorAll('.preset-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const key = btn.getAttribute('data-preset');
+                    const p = presets[key];
+                    if (!p) return;
+
+                    // Highlight active preset button
+                    document.querySelectorAll('.preset-btn').forEach(b => {
+                        b.className = 'preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800/70 text-slate-300 border border-slate-700/60 hover:bg-slate-700/70 transition cursor-pointer text-left truncate';
+                    });
+                    btn.className = 'preset-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 hover:bg-cyan-500/30 transition cursor-pointer text-left truncate';
+
+                    // Apply values to inputs and trigger input events
+                    const setInput = (id, val) => {
+                        const el = document.getElementById(id);
+                        el.value = val;
+                        el.dispatchEvent(new Event('input'));
+                    };
+
+                    setInput('ctrl-flux-speed', p.fluxSpeed);
+                    setInput('ctrl-line-thick', p.lineThickness);
+                    setInput('ctrl-line-count', p.lineCount);
+                    setInput('ctrl-dot-speed', p.dotSpeed);
+                    setInput('ctrl-dot-count', p.dotCount);
+                    setInput('ctrl-dot-size', p.dotSize);
+                    setInput('ctrl-pinch', p.pinch);
+                    setInput('ctrl-twist', p.twist);
+                    setInput('ctrl-plane-opacity', p.planeOpacity);
+                    setInput('ctrl-orbit-speed', p.orbitSpeed);
+                    setInput('ctrl-body-count', p.bodyCount);
+                });
+            });
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
